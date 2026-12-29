@@ -1,0 +1,119 @@
+package io.github.sergmudrea.pkill.shell
+
+import android.content.pm.PackageManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+data class ShellResult(val code: Int, val out: String, val err: String) {
+    val ok: Boolean get() = code == 0
+}
+
+enum class BackendType(val label: String) {
+    NONE("нет доступа"),
+    ROOT("root"),
+    SHIZUKU("Shizuku (adb)"),
+}
+
+enum class BackendPref { AUTO, ROOT, SHIZUKU }
+
+/**
+ * A privileged shell. The script is written to the shell's stdin, so no quoting
+ * of the script itself is needed. Callers must still sanitise any value they
+ * interpolate into a script (see [io.github.sergmudrea.pkill.proc.Names.safe]).
+ */
+interface ShellBackend {
+    val type: BackendType
+    fun start(script: String): Process
+}
+
+private fun Process.feed(script: String): Process {
+    outputStream.use { it.write((script + "\nexit\n").toByteArray()) }
+    return this
+}
+
+object RootBackend : ShellBackend {
+    override val type = BackendType.ROOT
+    override fun start(script: String): Process = ProcessBuilder("su").start().feed(script)
+
+    fun check(): Boolean = runCatching {
+        Shell.run(this, "id -u", 20_000).out.trim() == "0"
+    }.getOrDefault(false)
+}
+
+object ShizukuBackend : ShellBackend {
+    override val type = BackendType.SHIZUKU
+
+    // Shizuku.newProcess is private since API 13, but still the simplest way to get an
+    // adb-uid shell without a bound UserService. Reflection keeps working on 13.x.
+    private val newProcess by lazy {
+        Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java,
+        ).apply { isAccessible = true }
+    }
+
+    override fun start(script: String): Process =
+        (newProcess.invoke(null, arrayOf("sh"), null, null) as Process).feed(script)
+
+    fun binderAlive(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+
+    fun permitted(): Boolean = runCatching {
+        binderAlive() && !Shizuku.isPreV11() &&
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+}
+
+object Shell {
+    fun run(backend: ShellBackend, script: String, timeoutMs: Long): ShellResult {
+        val p = try {
+            backend.start(script)
+        } catch (e: Exception) {
+            return ShellResult(-1, "", e.message ?: e.toString())
+        }
+        val out = StringBuffer()
+        val err = StringBuffer()
+        val tOut = thread(isDaemon = true, name = "sh-out") {
+            runCatching { p.inputStream.bufferedReader().forEachLine { out.append(it).append('\n') } }
+        }
+        val tErr = thread(isDaemon = true, name = "sh-err") {
+            runCatching { p.errorStream.bufferedReader().forEachLine { err.append(it).append('\n') } }
+        }
+        val finished = runCatching { p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        if (!finished) runCatching { p.destroy() }
+        tOut.join(3000)
+        tErr.join(500)
+        val code = if (finished) runCatching { p.exitValue() }.getOrDefault(-1) else -2
+        return ShellResult(code, out.toString(), err.toString())
+    }
+}
+
+object ShellManager {
+    private val _backend = MutableStateFlow<ShellBackend?>(null)
+    val backend: StateFlow<ShellBackend?> = _backend.asStateFlow()
+    val type: BackendType get() = _backend.value?.type ?: BackendType.NONE
+
+    suspend fun detect(pref: BackendPref): BackendType = withContext(Dispatchers.IO) {
+        val b: ShellBackend? = when (pref) {
+            BackendPref.ROOT -> RootBackend.takeIf { it.check() }
+            BackendPref.SHIZUKU -> ShizukuBackend.takeIf { it.permitted() }
+            // Root first: only root can freeze (SIGSTOP) and kill other apps' processes directly.
+            BackendPref.AUTO ->
+                RootBackend.takeIf { it.check() } ?: ShizukuBackend.takeIf { it.permitted() }
+        }
+        _backend.value = b
+        b?.type ?: BackendType.NONE
+    }
+
+    suspend fun exec(script: String, timeoutMs: Long = 30_000): ShellResult = withContext(Dispatchers.IO) {
+        val b = _backend.value ?: return@withContext ShellResult(-1, "", "нет root/Shizuku")
+        Shell.run(b, script, timeoutMs)
+    }
+}

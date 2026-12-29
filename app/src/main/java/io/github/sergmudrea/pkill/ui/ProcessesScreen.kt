@@ -1,0 +1,282 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package io.github.sergmudrea.pkill.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sergmudrea.pkill.monitor.Sig
+import io.github.sergmudrea.pkill.proc.Explanation
+import io.github.sergmudrea.pkill.proc.ProcInfo
+import io.github.sergmudrea.pkill.proc.ProcKind
+import io.github.sergmudrea.pkill.rules.Policy
+import io.github.sergmudrea.pkill.rules.Rule
+
+enum class ProcFilter(val ru: String) {
+    HIDDEN("Скрытые / фон"),
+    SUSPICIOUS("Подозрительные"),
+    APPS("Приложения"),
+    NATIVE("Нативные"),
+    KERNEL("Ядро"),
+    ALL("Все"),
+}
+
+private fun ProcInfo.matches(f: ProcFilter): Boolean = when (f) {
+    ProcFilter.ALL -> true
+    ProcFilter.HIDDEN -> kind != ProcKind.KERNEL && !foreground
+    ProcFilter.SUSPICIOUS -> suspicious
+    ProcFilter.APPS -> isApp
+    ProcFilter.NATIVE -> kind == ProcKind.NATIVE
+    ProcFilter.KERNEL -> kind == ProcKind.KERNEL
+}
+
+@Composable
+fun ProcessesScreen(vm: MainViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(ProcFilter.HIDDEN) }
+    var selected by remember { mutableStateOf<ProcInfo?>(null) }
+
+    val shown = remember(ui.procs, query, filter) {
+        val q = query.trim()
+        ui.procs.filter { it.matches(filter) }.filter {
+            q.isEmpty() || it.name.contains(q, true) || it.args.contains(q, true) || it.pid.toString() == q
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            placeholder = { Text("имя, пакет, cmdline или PID") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ProcFilter.entries.forEach { f ->
+                val n = ui.procs.count { it.matches(f) }
+                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.ru} $n") })
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text("Обновить") }
+            Button(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text("Вскрыть (глубоко)") }
+            if (ui.deep) Text("скрытых: ${ui.hiddenCount}", style = MaterialTheme.typography.labelMedium)
+        }
+        if (ui.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+        ui.error?.let {
+            Text(
+                "Ошибка: $it\nНужен root (Magisk/KernelSU) или запущенный Shizuku — см. вкладку «Настройки».",
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(shown, key = { it.pid }) { p ->
+                ProcRow(p, rules[p.name] ?: rules[p.ruleKey]) { selected = p }
+            }
+        }
+    }
+
+    selected?.let { p -> ProcessSheet(vm, p, rules[p.ruleKey]) { selected = null } }
+}
+
+@Composable
+private fun ProcRow(p: ProcInfo, rule: Rule?, onClick: () -> Unit) {
+    val color = if (p.suspicious) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    ListItem(
+        headlineContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (p.suspicious) Icon(Icons.Default.Warning, null, tint = color, modifier = Modifier.size(16.dp))
+                Text(p.name, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        supportingContent = {
+            Text(
+                buildString {
+                    append("PID ${p.pid} · PPID ${p.ppid} · UID ${p.uid} · ${p.kind.ru}")
+                    p.amState?.let { append("\n$it") }
+                    val fl = p.flags.filter { it.severity >= 1 }
+                    if (fl.isNotEmpty()) append("\n⚠ " + fl.joinToString("; ") { it.ru })
+                },
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = { rule?.let { Text(it.policy.ru, style = MaterialTheme.typography.labelSmall) } },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+    HorizontalDivider()
+}
+
+@Composable
+private fun KV(k: String, v: String?) {
+    if (v.isNullOrBlank()) return
+    Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    SelectionContainer { Text(v, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+    Spacer(Modifier.size(4.dp))
+}
+
+@Composable
+fun PolicyChips(current: Policy?, allowNone: Boolean, onPick: (Policy?) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (allowNone) FilterChip(selected = current == null, onClick = { onPick(null) }, label = { Text("нет правила") })
+        Policy.entries.forEach { pol ->
+            FilterChip(selected = current == pol, onClick = { onPick(pol) }, label = { Text(pol.ru) })
+        }
+    }
+}
+
+@Composable
+private fun ProcessSheet(vm: MainViewModel, p: ProcInfo, rule: Rule?, onDismiss: () -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var expl by remember(p.pid) { mutableStateOf<Explanation?>(null) }
+    var confirmDisable by remember { mutableStateOf(false) }
+    LaunchedEffect(p.pid) { expl = runCatching { vm.explain(p) }.getOrNull() ?: Explanation(emptyList(), null, emptyList(), emptyList(), "не удалось получить данные") }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(
+            Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
+        ) {
+            Text(p.name, style = MaterialTheme.typography.titleLarge)
+            Text("${p.kind.ru} · состояние ${p.state}", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.size(8.dp))
+            p.flags.forEach { f ->
+                Text(
+                    (if (f.severity >= 1) "⚠ " else "• ") + f.ru,
+                    color = if (f.severity >= 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            KV("PID / PPID / UID", "${p.pid} / ${p.ppid} / ${p.uid}")
+            KV("Команда", p.args)
+            KV("Исполняемый файл", p.exe ?: "— (нужно глубокое сканирование с root)")
+            KV("Состояние ActivityManager", p.amState)
+
+            Text("Кто запустил и кто держит", style = MaterialTheme.typography.titleMedium)
+            val e = expl
+            if (e == null) {
+                CircularProgressIndicator(Modifier.padding(8.dp))
+            } else {
+                KV("Цепочка родителей", e.chain.joinToString("  →  ") { "${it.second}(${it.first})" })
+                e.start?.let { s ->
+                    KV(
+                        "Причина старта (ActivityManager)",
+                        "${fmtTime(s.timeMs)}  ${s.type}\n${s.component.ifBlank { "—" }}",
+                    )
+                }
+                if (e.boundBy.isNotEmpty()) KV("Привязаны к его сервисам (держат живым)", e.boundBy.joinToString("\n"))
+                if (e.broadcasts.isNotEmpty()) KV("Недавние broadcast'ы для пакета: действие ← отправитель", e.broadcasts.joinToString("\n"))
+                e.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+
+            Spacer(Modifier.size(12.dp))
+            Text("Действия", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text("SIGTERM") }
+                Button(
+                    onClick = { vm.signal(p, Sig.KILL); onDismiss() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text("Убить (kill -9)") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.signal(p, Sig.STOP) }) { Text("Заморозить") }
+                OutlinedButton(onClick = { vm.signal(p, Sig.CONT) }) { Text("Разморозить") }
+            }
+            p.pkg?.let { pkg ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.forceStop(pkg); onDismiss() }) { Text("Force-stop") }
+                    TextButton(onClick = { confirmDisable = true }) { Text("Отключить приложение") }
+                }
+            }
+
+            Spacer(Modifier.size(12.dp))
+            Text("Правило запуска для «${p.ruleKey}»", style = MaterialTheme.typography.titleMedium)
+            PolicyChips(rule?.policy, allowNone = true) { vm.setRule(p.ruleKey, it) }
+            if (rule != null && p.pkg != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = rule.harden, onCheckedChange = { vm.setHarden(rule.key, it) })
+                    Text(
+                        "  Жёстко: при запрете ещё и запретить фоновую работу (appops)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDisable) {
+        val pkg = p.pkg ?: return
+        AlertDialog(
+            onDismissRequest = { confirmDisable = false },
+            title = { Text("Отключить $pkg?") },
+            text = {
+                Text(
+                    "pm disable-user: приложение пропадёт из лаунчера и не сможет запускаться вообще, " +
+                        "пока не включишь его обратно (вкладка «Правила» → включить, или adb: pm enable $pkg). " +
+                        "Отключение системного пакета может сломать систему.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.setAppEnabled(pkg, false); confirmDisable = false }) { Text("Отключить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisable = false }) { Text("Отмена") } },
+        )
+    }
+}
