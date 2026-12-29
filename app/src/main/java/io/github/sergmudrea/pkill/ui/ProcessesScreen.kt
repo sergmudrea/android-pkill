@@ -55,6 +55,7 @@ import io.github.sergmudrea.pkill.monitor.Sig
 import io.github.sergmudrea.pkill.proc.Explanation
 import io.github.sergmudrea.pkill.proc.ProcInfo
 import io.github.sergmudrea.pkill.proc.ProcKind
+import io.github.sergmudrea.pkill.proc.fmtBytes
 import io.github.sergmudrea.pkill.rules.Policy
 import io.github.sergmudrea.pkill.rules.Rule
 
@@ -66,6 +67,8 @@ enum class ProcFilter(val ru: String) {
     KERNEL("Ядро"),
     ALL("Все"),
 }
+
+enum class ProcSort(val ru: String) { RISK("риск"), MEMORY("память"), NET("сеть"), NAME("имя") }
 
 private fun ProcInfo.matches(f: ProcFilter): Boolean = when (f) {
     ProcFilter.ALL -> true
@@ -82,14 +85,22 @@ fun ProcessesScreen(vm: MainViewModel) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ProcFilter.HIDDEN) }
+    var sort by rememberSaveable { mutableStateOf(ProcSort.RISK) }
     var selected by remember { mutableStateOf<ProcInfo?>(null) }
 
-    val shown = remember(ui.procs, query, filter) {
+    val shown = remember(ui.procs, query, filter, sort) {
         val q = query.trim()
-        ui.procs.filter { it.matches(filter) }.filter {
+        val list = ui.procs.filter { it.matches(filter) }.filter {
             q.isEmpty() || it.name.contains(q, true) || it.args.contains(q, true) || it.pid.toString() == q
         }
+        when (sort) {
+            ProcSort.RISK -> list
+            ProcSort.MEMORY -> list.sortedByDescending { it.rssKb }
+            ProcSort.NET -> list.sortedByDescending { it.conns }
+            ProcSort.NAME -> list.sortedBy { it.name }
+        }
     }
+    val totalMb = remember(shown) { shown.sumOf { it.rssKb } / 1024 }
 
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -116,6 +127,16 @@ fun ProcessesScreen(vm: MainViewModel) {
             OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text("Обновить") }
             Button(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text("Вскрыть (глубоко)") }
             if (ui.deep) Text("скрытых: ${ui.hiddenCount}", style = MaterialTheme.typography.labelMedium)
+        }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${shown.size} шт · ${totalMb} МБ · ", style = MaterialTheme.typography.labelMedium)
+            ProcSort.entries.forEach { o ->
+                FilterChip(selected = sort == o, onClick = { sort = o }, label = { Text(o.ru) })
+            }
         }
         if (ui.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
         ui.error?.let {
@@ -148,7 +169,9 @@ private fun ProcRow(p: ProcInfo, rule: Rule?, onClick: () -> Unit) {
         supportingContent = {
             Text(
                 buildString {
-                    append("PID ${p.pid} · PPID ${p.ppid} · UID ${p.uid} · ${p.kind.ru}")
+                    append("PID ${p.pid} · UID ${p.uid} · ${p.kind.ru}")
+                    if (p.rssKb > 0) append(" · ${fmtBytes(p.rssKb * 1024)}")
+                    if (p.conns > 0) append(" · 🌐 ${p.conns}")
                     p.amState?.let { append("\n$it") }
                     val fl = p.flags.filter { it.severity >= 1 }
                     if (fl.isNotEmpty()) append("\n⚠ " + fl.joinToString("; ") { it.ru })
@@ -184,6 +207,7 @@ fun PolicyChips(current: Policy?, allowNone: Boolean, onPick: (Policy?) -> Unit)
 
 @Composable
 private fun ProcessSheet(vm: MainViewModel, p: ProcInfo, rule: Rule?, onDismiss: () -> Unit) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var expl by remember(p.pid) { mutableStateOf<Explanation?>(null) }
     var confirmDisable by remember { mutableStateOf(false) }
@@ -208,6 +232,7 @@ private fun ProcessSheet(vm: MainViewModel, p: ProcInfo, rule: Rule?, onDismiss:
             KV("Команда", p.args)
             KV("Исполняемый файл", p.exe ?: "— (нужно глубокое сканирование с root)")
             KV("Состояние ActivityManager", p.amState)
+            KV("Память (RSS)", if (p.rssKb > 0) fmtBytes(p.rssKb * 1024) else null)
 
             Text("Кто запустил и кто держит", style = MaterialTheme.typography.titleMedium)
             val e = expl
@@ -224,6 +249,33 @@ private fun ProcessSheet(vm: MainViewModel, p: ProcInfo, rule: Rule?, onDismiss:
                 if (e.boundBy.isNotEmpty()) KV("Привязаны к его сервисам (держат живым)", e.boundBy.joinToString("\n"))
                 if (e.broadcasts.isNotEmpty()) KV("Недавние broadcast'ы для пакета: действие ← отправитель", e.broadcasts.joinToString("\n"))
                 e.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+                Spacer(Modifier.size(8.dp))
+                Text("Память", style = MaterialTheme.typography.titleMedium)
+                KV("Подробно (Pss — реальная доля, Swap — выгружено)", e.memory.joinToString("\n").ifBlank { "нет данных (нужен root для чужих процессов)" })
+
+                Text("Сеть", style = MaterialTheme.typography.titleMedium)
+                e.traffic?.let { KV("Трафик uid ${p.uid} (с загрузки / за период netstats)", "↓ ${fmtBytes(it.rxBytes)}   ↑ ${fmtBytes(it.txBytes)}") }
+                val remote = e.conns.filter { it.isRemote }
+                if (e.conns.isEmpty()) {
+                    Text("Открытых сокетов нет", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    KV(
+                        "Соединения: протокол · локальный → удалённый · состояние",
+                        e.conns.take(60).joinToString("\n") { "${it.proto} ${it.local} → ${it.remote} ${it.state}" },
+                    )
+                }
+                if (remote.isNotEmpty()) {
+                    val ips = remote.filter { !it.isLoopback }.map { it.remoteIp }.distinct()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { vm.capture(ips, 15, false) }, enabled = !ui.capturing) { Text("Пакеты 15 с") }
+                        OutlinedButton(onClick = { vm.capture(ips, 60, true) }, enabled = !ui.capturing) { Text("pcap 60 с") }
+                    }
+                    Text(
+                        "Захват по адресам этого процесса (root + tcpdump). pcap сохраняется в Download — открой в Wireshark.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
 
             Spacer(Modifier.size(12.dp))

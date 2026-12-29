@@ -42,11 +42,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import io.github.sergmudrea.pkill.proc.EventParser
 import io.github.sergmudrea.pkill.rules.LoggedEvent
 import io.github.sergmudrea.pkill.rules.Policy
 import io.github.sergmudrea.pkill.shell.BackendPref
 import io.github.sergmudrea.pkill.shell.ShizukuBackend
 import kotlin.math.roundToInt
+
+private enum class EvFilter(val ru: String, val tags: Set<String>?) {
+    ALL("всё", null),
+    STARTS("запуски", setOf("am_proc_start", "native")),
+    DEATHS("смерти/краши", setOf("am_proc_died", "am_kill", "am_crash", "am_anr", "am_low_memory")),
+    UI("экраны/уведомления", setOf("am_on_resume_called", "wm_on_resume_called", "screen_toggled", "notification_enqueue")),
+    NET("сеть", setOf("net")),
+    DECISIONS("решения", emptySet()),
+}
 
 @Composable
 fun EventsScreen(vm: MainViewModel) {
@@ -54,6 +66,16 @@ fun EventsScreen(vm: MainViewModel) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<LoggedEvent?>(null) }
+    var filter by rememberSaveable { mutableStateOf(EvFilter.ALL) }
+    val shown = remember(items, filter) {
+        val f = filter
+        val tags = f.tags
+        when {
+            f == EvFilter.DECISIONS -> items.filter { it.policy != null }
+            tags == null -> items
+            else -> items.filter { it.ev.tag in tags }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -61,26 +83,45 @@ fun EventsScreen(vm: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (settings.monitorEnabled) "Запусков в журнале: ${items.size}"
-                else "Монитор выключен — включи переключатель вверху",
+                when {
+                    !settings.monitorEnabled -> "Монитор выключен — включи переключатель вверху"
+                    settings.passive -> "Пассивный режим: только слушаю · ${items.size}"
+                    else -> "Активный режим: применяю правила · ${items.size}"
+                },
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
             )
+            TextButton(onClick = { vm.showBootLog() }) { Text("Загрузка") }
             TextButton(onClick = { vm.clearLog() }) { Text("Очистить") }
         }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            EvFilter.entries.forEach { f -> FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.ru) }) }
+        }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(items) { e ->
+            items(shown) { e ->
+                val isStart = e.ev.tag == "am_proc_start"
                 ListItem(
-                    headlineContent = { Text("${fmtTime(e.ev.timeMs)}  ${e.ev.process}") },
+                    headlineContent = { Text("${fmtTime(e.ev.timeMs)}  ${EventParser.ru(e.ev.tag)}: ${e.ev.process}", maxLines = 2) },
                     supportingContent = {
                         Text(
-                            "${e.ev.type}: ${e.ev.component.ifBlank { "—" }}\n" +
-                                "→ ${e.policy.ru}: ${e.action} (${e.reason}) · PID ${e.ev.pid}",
+                            buildString {
+                                if (isStart) append("${e.ev.type}: ") 
+                                append(e.ev.component.ifBlank { "—" })
+                                if (e.policy != null || isStart) append("\n→ ${e.policy?.ru ?: "—"}: ${e.action} (${e.reason})")
+                                if (e.ev.pid > 0) append(" · PID ${e.ev.pid}")
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (e.policy == Policy.DENY) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            color = when (e.policy) {
+                                Policy.DENY -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     },
-                    modifier = Modifier.clickable { selected = e },
+                    modifier = Modifier.clickable(enabled = e.ev.pkg.contains('.') || e.ev.tag == "native") { selected = e },
                 )
                 HorizontalDivider()
             }
@@ -157,6 +198,7 @@ fun RulesScreen(vm: MainViewModel) {
 fun SettingsScreen(vm: MainViewModel, onRequestShizuku: () -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val backend by vm.backend.collectAsStateWithLifecycle()
+    val ui by vm.ui.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Доступ", style = MaterialTheme.typography.titleMedium)
@@ -179,6 +221,38 @@ fun SettingsScreen(vm: MainViewModel, onRequestShizuku: () -> Unit) {
                 Text(if (ShizukuBackend.binderAlive()) "Разрешить Shizuku" else "Shizuku не запущен")
             }
         }
+
+        Spacer(Modifier.size(16.dp))
+        Text("Режим монитора", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = s.passive, onCheckedChange = { v -> vm.updateSettings { it.copy(passive = v) } })
+            Text(
+                if (s.passive) "  Пассивный: только слушаю и пишу журнал" else "  Активный: применяю правила (убиваю/спрашиваю)",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = s.netLog, onCheckedChange = { v -> vm.updateSettings { it.copy(netLog = v) } })
+            Text("  Писать в журнал новые сетевые соединения (опрос раз в 20 с)", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            "Монитор стартует сам после включения телефона — ещё до разблокировки экрана (Direct Boot). " +
+                "Один процесс logcat, без опроса: почти не ест батарею и память.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        Spacer(Modifier.size(16.dp))
+        Text("Модуль раннего старта (root)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when (ui.moduleInstalled) {
+                true -> "Установлен: стартует до zygote, пишет журнал загрузки и убивает запрещённое с самого начала."
+                false -> "Не установлен. Скачай android-pkill-magisk.zip из Releases и поставь в Magisk / KernelSU / APatch. " +
+                    "Тогда наблюдение начинается раньше самого Android (стадия post-fs-data)."
+                null -> "Проверка возможна только с root."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedButton(onClick = { vm.showBootLog() }) { Text("Журнал загрузки") }
 
         Spacer(Modifier.size(16.dp))
         Text("Приложения без правила", style = MaterialTheme.typography.titleMedium)

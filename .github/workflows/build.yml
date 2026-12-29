@@ -33,19 +33,21 @@ jobs:
       - name: Build APKs
         run: gradle --no-daemon assembleDebug assembleRelease
 
-      - name: Rename APKs
+      - name: Collect APKs and the boot module
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/android-pkill-debug.apk
           cp app/build/outputs/apk/release/app-release.apk dist/android-pkill.apk
+          (cd magisk && zip -r -9 ../dist/android-pkill-magisk.zip . -x '.*')
+          ls -l dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-pkill-apk
-          path: dist/*.apk
+          name: android-pkill
+          path: dist/*
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.apk
+          files: dist/*

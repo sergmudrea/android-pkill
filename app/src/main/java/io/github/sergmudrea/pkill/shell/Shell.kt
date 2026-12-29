@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 data class ShellResult(val code: Int, val out: String, val err: String) {
@@ -86,12 +85,27 @@ object Shell {
         val tErr = thread(isDaemon = true, name = "sh-err") {
             runCatching { p.errorStream.bufferedReader().forEachLine { err.append(it).append('\n') } }
         }
-        val finished = runCatching { p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        // Process.waitFor(timeout) is API 26+; stdout closing is our completion signal instead.
+        tOut.join(timeoutMs)
+        val finished = !tOut.isAlive && waitExit(p, 2000)
         if (!finished) runCatching { p.destroy() }
-        tOut.join(3000)
+        tOut.join(1000)
         tErr.join(500)
         val code = if (finished) runCatching { p.exitValue() }.getOrDefault(-1) else -2
         return ShellResult(code, out.toString(), err.toString())
+    }
+
+    private fun waitExit(p: Process, ms: Long): Boolean {
+        val end = System.currentTimeMillis() + ms
+        while (true) {
+            try {
+                p.exitValue()
+                return true
+            } catch (_: IllegalThreadStateException) {
+            }
+            if (System.currentTimeMillis() > end) return false
+            Thread.sleep(15)
+        }
     }
 }
 

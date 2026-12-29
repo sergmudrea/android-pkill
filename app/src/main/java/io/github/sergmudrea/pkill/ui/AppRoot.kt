@@ -11,6 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,7 +69,8 @@ private data class Tab(val title: String, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab("Процессы", Icons.AutoMirrored.Filled.List),
-    Tab("Запуски", Icons.Default.Notifications),
+    Tab("Сеть", Icons.Default.Share),
+    Tab("Журнал", Icons.Default.Notifications),
     Tab("Правила", Icons.Default.Lock),
     Tab("Настройки", Icons.Default.Settings),
 )
@@ -72,6 +80,7 @@ fun AppRoot(vm: MainViewModel, onRequestShizuku: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val backend by vm.backend.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val ui by vm.ui.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
 
@@ -102,18 +111,36 @@ fun AppRoot(vm: MainViewModel, onRequestShizuku: () -> Unit) {
                         selected = tab == i,
                         onClick = { tab = i },
                         icon = { Icon(t.icon, null) },
-                        label = { Text(t.title) },
+                        label = { Text(t.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                     )
                 }
             }
         },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
+        ui.textDialog?.let { (title, text) ->
+            AlertDialog(
+                onDismissRequest = { vm.closeDialog() },
+                title = { Text(title) },
+                text = {
+                    SelectionContainer {
+                        Text(
+                            text,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { vm.closeDialog() }) { Text("Закрыть") } },
+            )
+        }
         Box(Modifier.padding(pad)) {
             when (tab) {
                 0 -> ProcessesScreen(vm)
-                1 -> EventsScreen(vm)
-                2 -> RulesScreen(vm)
+                1 -> NetworkScreen(vm)
+                2 -> EventsScreen(vm)
+                3 -> RulesScreen(vm)
                 else -> SettingsScreen(vm, onRequestShizuku)
             }
         }

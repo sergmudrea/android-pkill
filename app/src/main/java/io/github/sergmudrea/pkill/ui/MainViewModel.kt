@@ -11,12 +11,14 @@ import io.github.sergmudrea.pkill.monitor.MonitorService
 import io.github.sergmudrea.pkill.monitor.Sig
 import io.github.sergmudrea.pkill.proc.Explanation
 import io.github.sergmudrea.pkill.proc.Names
+import io.github.sergmudrea.pkill.proc.NetSnapshot
 import io.github.sergmudrea.pkill.proc.ProcInfo
 import io.github.sergmudrea.pkill.proc.ProcScanner
 import io.github.sergmudrea.pkill.proc.StartEvent
 import io.github.sergmudrea.pkill.rules.Policy
 import io.github.sergmudrea.pkill.rules.Rule
 import io.github.sergmudrea.pkill.rules.SettingsState
+import io.github.sergmudrea.pkill.shell.BackendType
 import io.github.sergmudrea.pkill.shell.ShellManager
 import io.github.sergmudrea.pkill.shell.ShellResult
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,6 +36,11 @@ data class UiState(
     val hiddenCount: Int = 0,
     val error: String? = null,
     val lastScan: Long = 0,
+    val net: NetSnapshot? = null,
+    val netBusy: Boolean = false,
+    val moduleInstalled: Boolean? = null,
+    val textDialog: Pair<String, String>? = null,
+    val capturing: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -54,7 +61,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ShellManager.detect(settings.value.backendPref)
             scan(false)
             if (settings.value.monitorEnabled) startMonitor()
+            checkModule()
+            syncDeny()
         }
+    }
+
+    private val uidNames = HashMap<Int, String>()
+
+    /** Package (or shared-uid) name for a uid, cached. */
+    fun uidName(uid: Int): String = uidNames.getOrPut(uid) {
+        when {
+            uid == 0 -> "root"
+            uid == 1000 -> "system"
+            uid == 2000 -> "shell"
+            else -> runCatching { getApplication<Application>().packageManager.getNameForUid(uid) }.getOrNull()
+                ?: "uid $uid"
+        }
+    }
+
+    fun refreshNet() {
+        if (_ui.value.netBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(netBusy = true) }
+            val n = runCatching { scanner.scanNet(ShellManager.type == BackendType.ROOT) }.getOrNull()
+            _ui.update { it.copy(net = n ?: it.net, netBusy = false) }
+        }
+    }
+
+    fun capture(ips: List<String>, seconds: Int, toFile: Boolean) {
+        if (_ui.value.capturing) return
+        if (ShellManager.type != BackendType.ROOT) {
+            toast("Захват пакетов нужен root и tcpdump на телефоне")
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(capturing = true) }
+            toast(if (toFile) "Пишу pcap $seconds с…" else "Слушаю пакеты $seconds с…")
+            val r = scanner.capture(ips, seconds, toFile)
+            val text = (r.out.ifBlank { r.err }).trim().ifBlank { "пакетов не поймано" }
+            _ui.update {
+                it.copy(
+                    capturing = false,
+                    textDialog = (if (toFile) "Файл pcap (открыть в Wireshark)" else "Пакеты: время, откуда → куда, протокол, длина") to text.takeLast(60_000),
+                )
+            }
+        }
+    }
+
+    fun closeDialog() = _ui.update { it.copy(textDialog = null) }
+
+    fun showBootLog() = viewModelScope.launch {
+        val r = ShellManager.exec(
+            "D=/data/adb/pkill; echo \"== ранний старт (модуль) ==\"; tail -n 400 \$D/boot.log 2>/dev/null || echo 'нет — модуль не установлен'; " +
+                "echo; echo \"== события после загрузки ==\"; tail -n 300 \$D/events.log 2>/dev/null",
+        )
+        _ui.update { it.copy(textDialog = "Журнал загрузки" to (r.out.ifBlank { r.err.ifBlank { "нужен root" } }).takeLast(80_000)) }
+    }
+
+    private suspend fun checkModule() {
+        if (ShellManager.type != BackendType.ROOT) return
+        val r = ShellManager.exec("[ -d /data/adb/modules/pkilld ] && [ ! -f /data/adb/modules/pkilld/disable ] && echo yes")
+        _ui.update { it.copy(moduleInstalled = r.out.trim() == "yes") }
+    }
+
+    private fun syncDeny() = viewModelScope.launch {
+        if (ShellManager.type != BackendType.ROOT) return@launch
+        Enforcer.syncBootDenyList(Graph.rules.rules.value.values.filter { it.policy == Policy.DENY }.map { it.key })
     }
 
     fun toast(msg: String) {
@@ -68,6 +140,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = ShellManager.detect(settings.value.backendPref)
         toast("Доступ: ${t.label}")
         scan(false)
+        checkModule()
     }
 
     fun scan(deep: Boolean) {
@@ -81,6 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     procs = r.procs, events = r.events, scanning = false, deep = r.deep,
                     hiddenCount = r.hiddenCount, error = r.error, lastScan = System.currentTimeMillis(),
+                    net = r.net ?: it.net,
                 )
             }
             if (deep) toast("Глубокое сканирование: скрытых ${r.hiddenCount}, подозрительных ${r.procs.count { it.suspicious }}")
@@ -88,7 +162,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun explain(p: ProcInfo): Explanation =
-        scanner.explain(p, _ui.value.procs.associateBy { it.pid }, _ui.value.events)
+        scanner.explain(p, _ui.value.procs.associateBy { it.pid }, _ui.value.events, _ui.value.net)
 
     fun signal(p: ProcInfo, sig: Sig) = viewModelScope.launch {
         report("${sig.ru} → ${p.name}", Enforcer.signal(p.pid, sig))
@@ -119,6 +193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Graph.rules.put(Rule(k, policy, harden))
             if (harden) viewModelScope.launch { Enforcer.harden(k, policy == Policy.DENY) }
         }
+        syncDeny()
     }
 
     fun setHarden(key: String, on: Boolean) {

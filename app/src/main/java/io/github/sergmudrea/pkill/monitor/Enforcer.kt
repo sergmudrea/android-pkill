@@ -45,6 +45,23 @@ object Enforcer {
         )
     }
 
+    /**
+     * Mirror DENY rules to /data/adb/pkill/deny.list for the boot-time Magisk/KernelSU module,
+     * which kills listed processes from the earliest boot stage. Root only.
+     */
+    suspend fun syncBootDenyList(keys: Collection<String>): ShellResult {
+        if (ShellManager.type != BackendType.ROOT) return ShellResult(-1, "", "нужен root")
+        val safe = keys.filter { Names.safe(it) }.sorted()
+        return ShellManager.exec(
+            "mkdir -p /data/adb/pkill && cat > /data/adb/pkill/deny.list <<'PKILL_EOF'
+" +
+                safe.joinToString("
+") + "
+PKILL_EOF
+chmod 600 /data/adb/pkill/deny.list",
+        )
+    }
+
     suspend fun setAppEnabled(pkg: String, enabled: Boolean): ShellResult {
         if (!Names.safe(pkg)) return bad(pkg)
         return ShellManager.exec(if (enabled) "pm enable $pkg" else "pm disable-user --user 0 $pkg")
@@ -78,7 +95,8 @@ object Protected {
 
 /** "Allow once" without root: let the next start of a package through for a few minutes. */
 object TempAllow {
-    private val until = ConcurrentHashMap<String, Long>()
+    // Typed as Map: ConcurrentHashMap.keySet() returns KeySetView (API 24+) when called directly.
+    private val until: MutableMap<String, Long> = ConcurrentHashMap()
 
     fun add(key: String, ms: Long = 5 * 60_000) {
         until[key] = System.currentTimeMillis() + ms
@@ -86,7 +104,8 @@ object TempAllow {
 
     fun active(): Set<String> {
         val now = System.currentTimeMillis()
-        until.entries.removeIf { it.value < now }
+        val it = until.entries.iterator()
+        while (it.hasNext()) if (it.next().value < now) it.remove()
         return until.keys.toSet()
     }
 }

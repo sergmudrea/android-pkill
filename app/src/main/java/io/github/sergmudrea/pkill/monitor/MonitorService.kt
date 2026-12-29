@@ -8,6 +8,8 @@ import android.os.IBinder
 import android.util.Log
 import io.github.sergmudrea.pkill.Graph
 import io.github.sergmudrea.pkill.proc.EventParser
+import io.github.sergmudrea.pkill.proc.NetParser
+import io.github.sergmudrea.pkill.proc.ProcParser
 import io.github.sergmudrea.pkill.proc.StartEvent
 import io.github.sergmudrea.pkill.rules.Decider
 import io.github.sergmudrea.pkill.rules.LoggedEvent
@@ -25,10 +27,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Follows ActivityManager's `am_proc_start` events (logcat events buffer) — every app
- * process start, with the reason (activity / service / broadcast / provider) and the
- * component that triggered it — and applies the rules. Native processes do not produce
- * these events, so a periodic sweep enforces rules for them (root only).
+ * Listens to the logcat events buffer (one long-lived `logcat` process, no polling) and:
+ *  - logs every action of interest: process starts and deaths, kills by the system, crashes, ANRs,
+ *    screens opened, screen on/off, notifications;
+ *  - in active mode applies rules to process starts (am_proc_start);
+ *  - optionally logs new network endpoints (polls /proc/net every 20 s);
+ *  - in active mode with root enforces rules for native binaries by a cheap ps sweep.
+ * Runs before the first unlock (Direct Boot) when started by LOCKED_BOOT_COMPLETED.
  */
 class MonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -52,8 +57,12 @@ class MonitorService : Service() {
             startForeground(Notifications.ID_MONITOR, n)
         }
         if (jobs.none { it.isActive }) {
-            protectedPkgs = Protected.compute(this)
-            jobs = listOf(scope.launch { followLoop() }, scope.launch { sweepLoop() })
+            protectedPkgs = runCatching { Protected.compute(this) }.getOrDefault(emptySet())
+            jobs = listOf(
+                scope.launch { followLoop() },
+                scope.launch { sweepLoop() },
+                scope.launch { netLoop() },
+            )
         }
         return START_STICKY
     }
@@ -69,8 +78,15 @@ class MonitorService : Service() {
         return ShellManager.backend.value != null
     }
 
+    private fun status(): String {
+        val s = Graph.settings.state.value
+        val mode = if (s.passive) "пассивно слушает" else "применяет правила"
+        return "${ShellManager.type.label}, $mode. Правил: ${Graph.rules.rules.value.size}"
+    }
+
     private suspend fun followLoop() {
         val startedAt = System.currentTimeMillis()
+        val tags = EventParser.TAGS.joinToString(" ")
         while (currentCoroutineContext().isActive) {
             if (!ensureBackend()) {
                 Notifications.updateMonitor(this, "Нет root/Shizuku — жду доступа")
@@ -78,14 +94,17 @@ class MonitorService : Service() {
                 continue
             }
             val b = ShellManager.backend.value ?: continue
-            Notifications.updateMonitor(this, "Через ${b.type.label}. Правил: ${Graph.rules.rules.value.size}")
+            Notifications.updateMonitor(this, status())
             try {
-                val p = b.start("exec logcat -b events -v epoch -T 1 -s am_proc_start")
+                // -v epoch is Android 7+; Android 6 falls back to -v time.
+                val p = b.start(
+                    "logcat -b events -v epoch -T 1 -s $tags 2>/dev/null || exec logcat -b events -v time -T 1 -s $tags",
+                )
                 logcat = p
                 p.inputStream.bufferedReader().useLines { lines ->
                     for (line in lines) {
                         if (!currentCoroutineContext().isActive) break
-                        val ev = EventParser.parse(line) ?: continue
+                        val ev = EventParser.parseAny(line) ?: continue
                         if (ev.timeMs < startedAt - 2000) continue
                         runCatching { handle(ev) }.onFailure { Log.w(TAG, "handle failed", it) }
                     }
@@ -98,11 +117,20 @@ class MonitorService : Service() {
     }
 
     private suspend fun handle(ev: StartEvent) {
+        if (ev.tag != "am_proc_start") {
+            Graph.events.add(LoggedEvent(ev, null, "наблюдение", EventParser.ru(ev.tag)))
+            return
+        }
         val s = Graph.settings.state.value
         val d = Decider.decide(
             ev.process, ev.uid, Graph.rules.rules.value, s.defaultPolicy, s.protectSystem,
             protectedPkgs, TempAllow.active(),
         )
+        if (s.passive) {
+            val would = if (d.policy == Policy.ALLOW) "" else " (в активном режиме: ${d.policy.ru})"
+            Graph.events.add(LoggedEvent(ev, null, "наблюдение$would", d.reason))
+            return
+        }
         val action = when (d.policy) {
             Policy.ALLOW -> "разрешено"
             Policy.DENY -> if (Enforcer.deny(ev.pid, ev.process).ok) "убит" else "не удалось убить"
@@ -117,23 +145,24 @@ class MonitorService : Service() {
         Graph.events.add(LoggedEvent(ev, d.policy, action, d.reason))
     }
 
-    /** Native binaries (no am_proc_start): enforce DENY/ASK rules by name every 10 s. */
+    /** Native binaries (no am_proc_start): enforce DENY/ASK rules by name every 10 s. Active mode + root. */
     private suspend fun sweepLoop() {
         val asked = HashSet<Int>()
+        val ws = Regex("\\s+")
         while (currentCoroutineContext().isActive) {
             delay(10_000)
-            if (ShellManager.type != BackendType.ROOT) continue
+            val s = Graph.settings.state.value
+            if (s.passive || ShellManager.type != BackendType.ROOT) continue
             val native = Graph.rules.rules.value.filterValues { it.policy != Policy.ALLOW && !it.key.contains('.') }
             if (native.isEmpty()) continue
-            val out = ShellManager.exec("ps -A -o PID,UID,ARGS", 15_000).out
-            val s = Graph.settings.state.value
+            val out = ShellManager.exec("ps -A -o PID,UID,ARGS 2>/dev/null || ps", 15_000).out
             for (l in out.lineSequence()) {
-                val t = l.trim().split(Regex("\\s+"), limit = 3)
+                val t = l.trim().split(ws, limit = 3)
                 val pid = t.getOrNull(0)?.toIntOrNull() ?: continue
                 val uid = t.getOrNull(1)?.toIntOrNull() ?: -1
                 val name = t.getOrNull(2)?.substringBefore(' ')?.substringAfterLast('/') ?: continue
                 val rule = native[name] ?: continue
-                val ev = StartEvent(System.currentTimeMillis(), 0, pid, uid, name, "native", "обнаружен обходом ps")
+                val ev = StartEvent(System.currentTimeMillis(), 0, pid, uid, name, "native", "обнаружен обходом ps", "native")
                 when (rule.policy) {
                     Policy.DENY -> {
                         val ok = Enforcer.signal(pid, Sig.KILL).ok
@@ -146,7 +175,39 @@ class MonitorService : Service() {
                     Policy.ALLOW -> Unit
                 }
             }
-            if (asked.size > 5000) asked.clear()
+            if (asked.size > 3000) asked.clear()
+        }
+    }
+
+    /** Logs each new (uid, remote endpoint) once. Off by default to save battery. */
+    private suspend fun netLoop() {
+        val seen = HashSet<String>()
+        var first = true
+        while (currentCoroutineContext().isActive) {
+            delay(if (first) 5_000 else 20_000)
+            if (!Graph.settings.state.value.netLog || ShellManager.backend.value == null) continue
+            val out = ShellManager.exec(
+                "for f in tcp tcp6 udp udp6; do echo \"@@N\$f\"; cat /proc/net/\$f 2>/dev/null; done; echo @@END",
+                15_000,
+            ).out
+            val sec = ProcParser.sections(out)
+            val pm = packageManager
+            for (p in listOf("tcp", "tcp6", "udp", "udp6")) {
+                for (c in NetParser.parseProcNet(sec["N$p"].orEmpty(), p)) {
+                    if (!c.isRemote || c.isLoopback) continue
+                    val key = "${c.uid}|${c.proto}|${c.remoteIp}|${c.remotePort}"
+                    if (!seen.add(key) || first) continue
+                    val who = runCatching { pm.getNameForUid(c.uid) }.getOrNull() ?: "uid ${c.uid}"
+                    Graph.events.add(
+                        LoggedEvent(
+                            StartEvent(System.currentTimeMillis(), 0, -1, c.uid, who, "net", "${c.proto} → ${c.remote} ${c.state}", "net"),
+                            null, "наблюдение", "новое сетевое соединение",
+                        ),
+                    )
+                }
+            }
+            first = false
+            if (seen.size > 4000) seen.clear()
         }
     }
 

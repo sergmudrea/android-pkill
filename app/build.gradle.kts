@@ -10,15 +10,18 @@ android {
 
     defaultConfig {
         applicationId = "io.github.sergmudrea.pkill"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks the APK and the app's RAM footprint (fewer classes loaded).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Self-signed with the debug key so CI can publish an installable APK.
             signingConfig = signingConfigs.getByName("debug")
         }

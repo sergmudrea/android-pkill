@@ -23,6 +23,7 @@ object Notifications {
     private const val ID_ASK_BASE = 100_000
 
     fun createChannels(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(CH_MONITOR, "Мониторинг", NotificationManager.IMPORTANCE_LOW),

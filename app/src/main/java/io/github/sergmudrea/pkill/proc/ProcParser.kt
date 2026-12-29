@@ -3,7 +3,7 @@ package io.github.sergmudrea.pkill.proc
 /** Pure parsing of shell output. No Android dependencies, so it is unit-tested on the JVM. */
 object ProcParser {
 
-    data class PsRow(val pid: Int, val ppid: Int, val uid: Int, val state: String, val comm: String)
+    data class PsRow(val pid: Int, val ppid: Int, val uid: Int, val state: String, val comm: String, val rssKb: Long = 0)
 
     private val WS = Regex("\\s+")
 
@@ -22,12 +22,17 @@ object ProcParser {
         return map
     }
 
-    /** `ps -A -o PID,PPID,UID,S,COMM` — COMM is last because it may contain spaces. */
+    /**
+     * `ps -A -o PID,PPID,UID,S,RSS,COMM` (or the /proc fallback with the same columns).
+     * COMM is last because it may contain spaces. A 5-column form without RSS is accepted too.
+     */
     fun parsePs(lines: List<String>): List<PsRow> = lines.mapNotNull { l ->
-        val t = l.trim().split(WS, limit = 5)
+        val t = l.trim().split(WS, limit = 6)
         if (t.size < 5) return@mapNotNull null
         val pid = t[0].toIntOrNull() ?: return@mapNotNull null
-        PsRow(pid, t[1].toIntOrNull() ?: 0, t[2].toIntOrNull() ?: -1, t[3], t[4].trim())
+        val rss = if (t.size == 6) t[4].toLongOrNull() else null
+        val comm = if (rss != null) t[5] else t.drop(4).joinToString(" ")
+        PsRow(pid, t[1].toIntOrNull() ?: 0, t[2].toIntOrNull() ?: -1, t[3].take(1), comm.trim(), rss ?: 0)
     }
 
     /** `ps -A -o PID,ARGS` */
@@ -76,6 +81,7 @@ object ProcParser {
         var ppid = 0
         var uid = -1
         var state = "?"
+        var rss = 0L
         for (l in lines) {
             val k = l.substringBefore(':')
             val v = l.substringAfter(':', "").trim()
@@ -84,9 +90,10 @@ object ProcParser {
                 "PPid" -> ppid = v.toIntOrNull() ?: 0
                 "Uid" -> uid = v.split(WS).firstOrNull()?.toIntOrNull() ?: -1
                 "State" -> state = v.take(1)
+                "VmRSS" -> rss = v.split(WS).firstOrNull()?.toLongOrNull() ?: 0
             }
         }
-        return name?.let { PsRow(pid, ppid, uid, state, it) }
+        return name?.let { PsRow(pid, ppid, uid, state, it, rss) }
     }
 
     private val ZYGOTES = setOf("zygote", "zygote64", "usap32", "usap64", "webview_zygote")
@@ -151,7 +158,7 @@ object ProcParser {
 
             ProcInfo(
                 pid = r.pid, ppid = r.ppid, uid = r.uid, state = r.state, comm = r.comm,
-                name = name, args = a, exe = e, kind = kind, flags = flags, amState = st,
+                name = name, args = a, exe = e, kind = kind, flags = flags, amState = st, rssKb = r.rssKb,
             )
         }
     }
@@ -208,27 +215,5 @@ object ProcParser {
         }
         flush()
         return out.toList().takeLast(8)
-    }
-}
-
-object EventParser {
-    // 1735512345.123  1000  1234  1234 I am_proc_start: [0,5678,10123,com.foo,service,{com.foo/.Svc}]
-    private val RE = Regex("""^\s*(\d+)\.(\d+)\s.*?am_proc_start\s*:\s*\[(.*)]\s*$""")
-
-    fun parse(line: String): StartEvent? {
-        val m = RE.find(line) ?: return null
-        val sec = m.groupValues[1].toLongOrNull() ?: return null
-        val ms = m.groupValues[2].take(3).padEnd(3, '0').toLongOrNull() ?: 0
-        val parts = m.groupValues[3].split(',')
-        if (parts.size < 5) return null
-        return StartEvent(
-            timeMs = sec * 1000 + ms,
-            user = parts[0].trim().toIntOrNull() ?: return null,
-            pid = parts[1].trim().toIntOrNull() ?: return null,
-            uid = parts[2].trim().toIntOrNull() ?: return null,
-            process = parts[3].trim(),
-            type = parts[4].trim(),
-            component = parts.drop(5).joinToString(",").trim().removePrefix("{").removeSuffix("}"),
-        )
     }
 }

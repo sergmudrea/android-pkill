@@ -99,7 +99,13 @@ class DecisionReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        // LOCKED_BOOT_COMPLETED (API 24+) arrives before the first unlock; BOOT_COMPLETED after it.
+        // QUICKBOOT_POWERON covers some vendor fast-boot ROMs.
+        if (intent.action !in setOf(
+                Intent.ACTION_BOOT_COMPLETED, "android.intent.action.LOCKED_BOOT_COMPLETED",
+                "android.intent.action.QUICKBOOT_POWERON", Intent.ACTION_MY_PACKAGE_REPLACED,
+            )
+        ) return
         Graph.init(ctx)
         if (Graph.settings.state.value.monitorEnabled) {
             ContextCompat.startForegroundService(ctx, Intent(ctx, MonitorService::class.java))

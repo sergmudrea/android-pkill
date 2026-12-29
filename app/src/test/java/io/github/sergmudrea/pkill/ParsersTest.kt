@@ -3,6 +3,7 @@ package io.github.sergmudrea.pkill
 import io.github.sergmudrea.pkill.proc.EventParser
 import io.github.sergmudrea.pkill.proc.Flag
 import io.github.sergmudrea.pkill.proc.Names
+import io.github.sergmudrea.pkill.proc.NetParser
 import io.github.sergmudrea.pkill.proc.ProcKind
 import io.github.sergmudrea.pkill.proc.ProcParser
 import io.github.sergmudrea.pkill.rules.Decider
@@ -19,18 +20,18 @@ class ParsersTest {
 
     private val scanOutput = """
         @@PS
-          PID  PPID   UID S COMM
-            1     0     0 S init
-            2     0     0 S kthreadd
-           45     2     0 I kworker/0:1H
-          600     1     0 S main
-          610     1     0 S main
-         1500   600  1000 S system_server
-         4321   600 10123 S com.example.app
-         4400   600 10123 S ample.app:push
-         5000     1 10200 S xmrig
-         5100  4321     0 S sh
-         6000     1     0 S hidden_d
+          PID  PPID   UID S    RSS COMM
+            1     0     0 S   9000 init
+            2     0     0 S      0 kthreadd
+           45     2     0 I      0 kworker/0:1H
+          600     1     0 S 120000 main
+          610     1     0 S  90000 main
+         1500   600  1000 S 300000 system_server
+         4321   600 10123 S 210000 com.example.app
+         4400   600 10123 S  60000 ample.app:push
+         5000     1 10200 S 512000 xmrig
+         5100  4321     0 S   2000 sh
+         6000     1     0 S   3000 hidden_d
         @@ARGS
           PID ARGS
             1 /system/bin/init second_stage
@@ -59,6 +60,9 @@ class ParsersTest {
         assertEquals(11, rows.size)
         assertEquals(10123, rows.first { it.pid == 4321 }.uid)
         assertEquals("kworker/0:1H", rows.first { it.pid == 45 }.comm)
+        assertEquals(512000L, rows.first { it.pid == 5000 }.rssKb)
+        // 5-column form (no RSS) is still accepted
+        assertEquals("a b", ProcParser.parsePs(listOf("7 1 0 S a b")).single().comm)
         val args = ProcParser.parseArgs(s["ARGS"]!!)
         assertEquals("/data/local/tmp/xmrig -o pool", args[5000])
     }
@@ -201,5 +205,112 @@ class ParsersTest {
         assertEquals(Policy.ALLOW, d("com.android.something", uid = 1000, def = Policy.DENY))
         assertEquals(Policy.ALLOW, d("com.bad", prot = setOf("com.bad")))
         assertEquals(Policy.ALLOW, d("com.bad", tmp = setOf("com.bad")))
+    }
+
+    @Test
+    fun procNet() {
+        val tcp = listOf(
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
+            "   0: 0100007F:13AD 00000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 12345 1 0",
+            "   1: 0F02000A:C350 2EFB1A8E:01BB 01 00000000:00000000 00:00000000 00000000 10123        0 777 1 0",
+        )
+        val c = NetParser.parseProcNet(tcp, "tcp")
+        assertEquals(2, c.size)
+        assertEquals("127.0.0.1", c[0].localIp)
+        assertEquals(5037, c[0].localPort)
+        assertEquals("LISTEN", c[0].state)
+        assertFalse(c[0].isRemote)
+        assertEquals("10.0.2.15", c[1].localIp)
+        assertEquals("142.26.251.46", c[1].remoteIp)
+        assertEquals(443, c[1].remotePort)
+        assertEquals("ESTABLISHED", c[1].state)
+        assertEquals(10123, c[1].uid)
+        assertTrue(c[1].isRemote)
+
+        val v6 = NetParser.parseProcNet(
+            listOf(
+                "   0: 00000000000000000000000001000000:1F90 0000000000000000FFFF00002EFB1A8E:01BB 01 0:0 0:0 0 10050 0 99 1",
+                "   1: 00000000000000000000000000000000:0035 B80D0120000000000000000001000000:0050 06 0:0 0:0 0 1000 0 98 1",
+            ),
+            "tcp6",
+        )
+        assertEquals("::1", v6[0].localIp)
+        assertEquals("142.26.251.46", v6[0].remoteIp)   // v4-mapped
+        assertEquals("2001:db8::1", v6[1].remoteIp)
+        assertEquals("TIME_WAIT", v6[1].state)
+    }
+
+    @Test
+    fun ipv6Format() {
+        val b = ByteArray(16).also { it[0] = 0x20; it[1] = 0x01; it[2] = 0x0d; it[3] = 0xb8.toByte(); it[15] = 1 }
+        assertEquals("2001:db8::1", NetParser.ipString(b))
+        assertEquals("::", NetParser.ipString(ByteArray(16)))
+    }
+
+    @Test
+    fun fdMapAndTraffic() {
+        val fd = NetParser.parseFdMap(
+            listOf(
+                "/proc/4321/fd/:",
+                "lrwx------ 1 u0_a123 u0_a123 64 2026-12-30 01:00 45 -> socket:[777]",
+                "/proc/5000/fd/:",
+                "lrwx------ 1 u0_a200 u0_a200 64 2026-12-30 01:00 3 -> socket:[888]",
+            ),
+        )
+        assertEquals(mapOf(777L to 4321, 888L to 5000), fd)
+
+        val q = NetParser.parseQtaguid(
+            listOf(
+                "idx iface acct_tag_hex uid_tag_int cnt_set rx_bytes rx_packets tx_bytes tx_packets",
+                "2 wlan0 0x0 10123 0 1000 10 500 5",
+                "3 wlan0 0x0 10123 1 2000 20 700 7",
+                "4 wlan0 0x2a00000000 10123 0 99999 1 99999 1",
+            ),
+        )
+        assertEquals(3000L, q[10123]!!.rxBytes)
+        assertEquals(1200L, q[10123]!!.txBytes)
+
+        val ns = NetParser.parseNetstats(
+            listOf(
+                "Dev stats:",
+                "  ident=[] uid=-1 set=ALL tag=0x0",
+                "      st=1 rb=999 rp=1 tb=999 tp=1 op=0",
+                "UID stats:",
+                "  ident=[{type=WIFI}] uid=10123 set=DEFAULT tag=0x0",
+                "      st=1735500000 rb=100 rp=1 tb=50 tp=1 op=0",
+                "      st=1735507200 rb=200 rp=2 tb=25 tp=1 op=0",
+                "  ident=[{type=WIFI}] uid=10999 set=DEFAULT tag=0x0",
+                "      st=1735500000 rb=5000 rp=1 tb=5000 tp=1 op=0",
+                "UID tag stats:",
+                "  ident=[{type=WIFI}] uid=10123 set=DEFAULT tag=0x1",
+                "      st=1735500000 rb=77777 rp=1 tb=1 tp=1 op=0",
+            ),
+            10123,
+        )!!
+        assertEquals(300L, ns.rxBytes)
+        assertEquals(75L, ns.txBytes)
+    }
+
+    @Test
+    fun genericEvents() {
+        val died = EventParser.parseAny("1735512345.100 1000 1500 1600 I am_proc_died: [0,4400,com.example.app:push,900,19]")!!
+        assertEquals("am_proc_died", died.tag)
+        assertEquals(4400, died.pid)
+        assertEquals("com.example.app:push", died.process)
+
+        val resume = EventParser.parseAny("1735512345.100 1000 1500 1600 I wm_on_resume_called: [123456,com.example.app.MainActivity,RESUME_ACTIVITY]")!!
+        assertEquals("wm_on_resume_called", resume.tag)
+
+        val screen = EventParser.parseAny("1735512345.100 1000 1500 1600 I screen_toggled: 0")!!
+        assertEquals("screen", screen.process)
+        assertEquals("экран выключен", screen.component)
+
+        // Android 6 `-v time` format
+        val old = EventParser.parseAny("12-30 01:02:03.456 I/am_proc_start( 1500): [0,4400,10123,com.example.app,service,{com.example.app/.S}]")!!
+        assertEquals("am_proc_start", old.tag)
+        assertEquals(4400, old.pid)
+        assertEquals("service", old.type)
+        assertNotNull(EventParser.parse("12-30 01:02:03.456 I/am_proc_start( 1500): [0,4400,10123,com.example.app,service,{com.example.app/.S}]"))
+        assertNull(EventParser.parse("1735512345.100 1000 1500 1600 I screen_toggled: 1"))
     }
 }

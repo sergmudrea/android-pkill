@@ -47,9 +47,10 @@ class RuleStore(private val file: File) {
     }
 }
 
+/** policy == null means a passive observation (no decision was taken). */
 data class LoggedEvent(
     val ev: StartEvent,
-    val policy: Policy,
+    val policy: Policy?,
     val action: String,
     val reason: String,
 )
@@ -75,7 +76,7 @@ class EventLog(private val file: File) {
     private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
 
     private fun encode(e: LoggedEvent) = with(e.ev) {
-        listOf(timeMs, user, pid, uid, process, type, component, e.policy.name, e.action, e.reason)
+        listOf(timeMs, user, pid, uid, process, type, component, e.policy?.name ?: "-", e.action, e.reason, tag)
             .joinToString("\t") { clean(it.toString()) }
     }
 
@@ -86,14 +87,17 @@ class EventLog(private val file: File) {
             val t = l.split('\t')
             if (t.size < 10) return@mapNotNull null
             LoggedEvent(
-                StartEvent(t[0].toLong(), t[1].toInt(), t[2].toInt(), t[3].toInt(), t[4], t[5], t[6]),
-                Policy.valueOf(t[7]), t[8], t[9],
+                StartEvent(
+                    t[0].toLong(), t[1].toInt(), t[2].toInt(), t[3].toInt(), t[4], t[5], t[6],
+                    t.getOrNull(10) ?: "am_proc_start",
+                ),
+                if (t[7] == "-") null else Policy.valueOf(t[7]), t[8], t[9],
             )
         }.reversed()
     }.getOrDefault(emptyList())
 
     companion object {
-        const val MAX = 500
+        const val MAX = 400
     }
 }
 
@@ -107,6 +111,10 @@ data class SettingsState(
     val askFallback: Policy = Policy.DENY,
     /** Do not apply the default policy to uid < 10000 (system services). */
     val protectSystem: Boolean = true,
+    /** Passive: only listen and log, never kill/freeze. */
+    val passive: Boolean = true,
+    /** Log new network endpoints (polls /proc/net every 20 s while the monitor runs). */
+    val netLog: Boolean = false,
 )
 
 class Settings(ctx: Context) {
@@ -125,6 +133,8 @@ class Settings(ctx: Context) {
             .putInt("timeout", n.askTimeoutSec)
             .putString("fallback", n.askFallback.name)
             .putBoolean("protectSystem", n.protectSystem)
+            .putBoolean("passive", n.passive)
+            .putBoolean("netLog", n.netLog)
             .apply()
     }
 
@@ -137,6 +147,8 @@ class Settings(ctx: Context) {
             askTimeoutSec = p.getInt("timeout", d.askTimeoutSec),
             askFallback = enumOr(p.getString("fallback", null), d.askFallback),
             protectSystem = p.getBoolean("protectSystem", d.protectSystem),
+            passive = p.getBoolean("passive", d.passive),
+            netLog = p.getBoolean("netLog", d.netLog),
         )
     }
 
