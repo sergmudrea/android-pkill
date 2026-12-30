@@ -257,6 +257,7 @@ class Settings(ctx: Context) {
             .put("dnsVpn", s.dnsVpn)
             .put("journalMax", s.journalMax)
             .put("logCats", JSONArray(s.logCats.map { it.name }))
+            .put("logCatsKnown", JSONArray(LogCat.entries.map { it.name }))
             .put("defaultFilter", s.defaultFilter)
             .put("defaultSort", s.defaultSort)
             .put("showKernel", s.showKernel)
@@ -292,7 +293,12 @@ class Settings(ctx: Context) {
                 netRefreshSec = j.optInt("netRefreshSec", d.netRefreshSec).coerceIn(1, 60),
                 dnsVpn = j.optBoolean("dnsVpn", d.dnsVpn),
                 journalMax = j.optInt("journalMax", d.journalMax).coerceIn(50, EventLog.HARD_MAX),
-                logCats = arr("logCats")?.mapNotNull { n -> LogCat.entries.firstOrNull { it.name == n } }?.toSet() ?: d.logCats,
+                logCats = arr("logCats")?.let { saved ->
+                    // Categories added in a newer version than the saved settings start switched on.
+                    val known = arr("logCatsKnown")?.toSet() ?: setOf("STARTS", "DEATHS", "UI", "NET", "DNS", "SECURITY")
+                    val added = LogCat.entries.filter { it.name !in known }
+                    (saved.mapNotNull { n -> LogCat.entries.firstOrNull { it.name == n } } + added).toSet()
+                } ?: d.logCats,
                 defaultFilter = j.optString("defaultFilter", d.defaultFilter),
                 defaultSort = j.optString("defaultSort", d.defaultSort),
                 showKernel = j.optBoolean("showKernel", d.showKernel),
