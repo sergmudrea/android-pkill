@@ -12,10 +12,24 @@ android {
         applicationId = "io.github.sergmudrea.pkill"
         minSdk = 23
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.9.3"
+        versionCode = 15
+        versionName = "0.9.4"
         // Conscrypt (TLS for adb pairing) ships native code: keep only real phone ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    signingConfigs {
+        // One fixed key for every build, so each new APK installs over the previous one.
+        // The key is never in the repo: CI writes it from the PKILL_KEYSTORE_B64 secret.
+        val ks = System.getenv("PKILL_KEYSTORE")?.let { file(it) }
+        if (ks != null && ks.exists()) {
+            create("fixed") {
+                storeFile = ks
+                storePassword = System.getenv("PKILL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PKILL_KEY_ALIAS") ?: "pkill"
+                keyPassword = System.getenv("PKILL_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -25,7 +39,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Self-signed with the debug key so CI can publish an installable APK.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
     }
 

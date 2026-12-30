@@ -32,7 +32,20 @@ jobs:
       - name: Unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.PKILL_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pkill.jks"
+            echo "PKILL_KEYSTORE=$RUNNER_TEMP/pkill.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::PKILL_KEYSTORE_B64 secret not set; APKs are signed with a throwaway key and will not update over each other"
+          fi
+
       - name: Build APKs
+        env:
+          PKILL_KEYSTORE_PASSWORD: ${{ secrets.PKILL_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleDebug assembleRelease
 
       - name: Collect APKs and the boot module
