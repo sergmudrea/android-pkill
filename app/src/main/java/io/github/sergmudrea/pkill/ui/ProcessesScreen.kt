@@ -191,7 +191,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
         LazyColumn(Modifier.fillMaxSize()) {
             if (!settings.groupProcs) {
                 items(shown, key = { it.pid }) { p ->
-                    ProcRow(p, rules[p.name] ?: rules[p.ruleKey]) { selected = p }
+                    ProcRow(p, rules[p.name] ?: rules[p.ruleKey], vm.appLabel(p.name), ui.events[p.pid]) { selected = p }
                 }
             } else {
                 groups.forEach { (g, list) ->
@@ -201,7 +201,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
                     }
                     if (!collapsed) {
                         items(list, key = { it.pid }) { p ->
-                            ProcRow(p, rules[p.name] ?: rules[p.ruleKey]) { selected = p }
+                            ProcRow(p, rules[p.name] ?: rules[p.ruleKey], vm.appLabel(p.name), ui.events[p.pid]) { selected = p }
                         }
                     }
                 }
@@ -268,27 +268,42 @@ private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
 }
 
 @Composable
-private fun ProcRow(p: ProcInfo, rule: Rule?, onClick: () -> Unit) {
+private fun startLine(e: io.github.sergmudrea.pkill.proc.StartEvent?): String? {
+    e ?: return null
+    val why = when {
+        "service" in e.type -> "служба"
+        "broadcast" in e.type -> "событие"
+        "provider" in e.type -> "запрос данных"
+        "activity" in e.type -> "экран"
+        else -> e.type
+    }
+    val comp = e.component.substringAfter('/').substringAfterLast('.').ifBlank { e.component }
+    return "запуск: $why ${comp.take(40)} · ${fmtTime(e.timeMs).substringAfter(' ')}"
+}
+
+@Composable
+private fun ProcRow(p: ProcInfo, rule: Rule?, label: String?, start: io.github.sergmudrea.pkill.proc.StartEvent?, onClick: () -> Unit) {
     val color = if (p.suspicious) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     ListItem(
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (p.suspicious) Icon(Icons.Default.Warning, null, tint = color, modifier = Modifier.size(16.dp))
-                Text(p.name, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label ?: p.name, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         supportingContent = {
             Text(
                 buildString {
+                    if (label != null) append(p.name).append('\n')
                     append("PID ${p.pid} · UID ${p.uid} · ${p.kind.ru}")
                     if (p.rssKb > 0) append(" · ${fmtBytes(p.rssKb * 1024)}")
                     if (p.conns > 0) append(" · 🌐 ${p.conns}")
-                    p.amState?.let { append("\n$it") }
+                    startLine(start)?.let { append("\n$it") } ?: p.amState?.let { append("\n$it") }
                     val fl = p.flags.filter { it.severity >= 1 }
                     if (fl.isNotEmpty()) append("\n⚠ " + fl.joinToString("; ") { it.ru })
                 },
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 4,
+                maxLines = 5,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -328,7 +343,9 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
         Column(
             Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
         ) {
-            Text(p.name, style = MaterialTheme.typography.titleLarge)
+            val lbl = vm.appLabel(p.name)
+            Text(lbl ?: p.name, style = MaterialTheme.typography.titleLarge)
+            if (lbl != null) Text(p.name, style = MaterialTheme.typography.bodySmall)
             Text("${p.kind.ru} · состояние ${p.state}", style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.size(8.dp))
             p.flags.forEach { f ->
@@ -357,8 +374,17 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
                         "${fmtTime(s.timeMs)}  ${s.type}\n${s.component.ifBlank { "—" }}",
                     )
                 }
-                if (e.boundBy.isNotEmpty()) KV("Привязаны к его сервисам (держат живым)", e.boundBy.joinToString("\n"))
-                if (e.broadcasts.isNotEmpty()) KV("Недавние broadcast'ы для пакета: действие ← отправитель", e.broadcasts.joinToString("\n"))
+                if (e.boundBy.isNotEmpty()) KV(
+                    "Его держат живым (привязались к его службам)",
+                    e.boundBy.joinToString("\n") { b -> vm.appLabel(b.substringBefore(' '))?.let { "$it — $b" } ?: b },
+                )
+                if (e.broadcasts.isNotEmpty()) KV(
+                    "Его будили события: событие ← кто отправил",
+                    e.broadcasts.joinToString("\n") { b ->
+                        val sender = b.substringAfter("← ", "")
+                        vm.appLabel(sender)?.let { "$b ($it)" } ?: b
+                    },
+                )
                 e.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
                 Spacer(Modifier.size(8.dp))
@@ -394,20 +420,42 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
 
             Spacer(Modifier.size(12.dp))
             Text("Действия", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text("SIGTERM") }
-                Button(
-                    onClick = { vm.signal(p, Sig.KILL); onDismiss() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) { Text("Убить (kill -9)") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.signal(p, Sig.STOP) }) { Text("Заморозить") }
-                OutlinedButton(onClick = { vm.signal(p, Sig.CONT) }) { Text("Разморозить") }
+            val backend by vm.backend.collectAsStateWithLifecycle()
+            val root = backend?.type == io.github.sergmudrea.pkill.shell.BackendType.ROOT
+            if (root) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text("Попросить закрыться") }
+                    Button(
+                        onClick = { vm.signal(p, Sig.KILL); onDismiss() },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Убить сразу") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.signal(p, Sig.STOP) }) { Text("Заморозить") }
+                    OutlinedButton(onClick = { vm.signal(p, Sig.CONT) }) { Text("Разморозить") }
+                }
+            } else if (p.pkg != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text("Выгрузить из фона") }
+                    Button(
+                        onClick = { vm.signal(p, Sig.KILL); onDismiss() },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Закрыть приложение") }
+                }
+                Text(
+                    "Без root Android не даёт убивать процессы по номеру — приложение закрывается системным способом " +
+                        "(как «Остановить» в настройках). Заморозка — только с root.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                Text(
+                    "Это системный процесс. Закрыть или заморозить его можно только с root.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             p.pkg?.let { pkg ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.forceStop(pkg); onDismiss() }) { Text("Force-stop") }
+                    if (root) OutlinedButton(onClick = { vm.forceStop(pkg); onDismiss() }) { Text("Закрыть приложение") }
                     TextButton(onClick = { confirmDisable = true }) { Text("Отключить приложение") }
                 }
                 if (ui.owner) {

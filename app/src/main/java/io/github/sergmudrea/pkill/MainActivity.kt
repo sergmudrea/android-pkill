@@ -117,6 +117,12 @@ class MainActivity : ComponentActivity() {
             exportJournal = { saveJournal.launch("android-pkill-journal.txt") },
             copyText = ::copyText,
             openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+            shareText = { subject, text ->
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, subject)
+                    .putExtra(Intent.EXTRA_TEXT, text.takeLast(90_000))
+                runCatching { startActivity(Intent.createChooser(send, subject)) }
+            },
         )
     }
 

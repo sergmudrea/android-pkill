@@ -118,6 +118,11 @@ fun StatusSheet(vm: MainViewModel, actions: UiActions, goToSettings: () -> Unit)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 OutlinedButton(onClick = { vm.refreshChecks() }) { Text("Обновить") }
                 OutlinedButton(onClick = { vm.showDiagnostics() }) { Text("Диагностика") }
+                OutlinedButton(onClick = {
+                    actions.shareText("android-pkill: журнал действий", vm.actionLogText())
+                }) { Text("Журнал действий") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { vm.showStatus(false); vm.showHelp(true) }) { Text("Справка") }
             }
         }
@@ -161,8 +166,8 @@ private val HELP: List<Pair<String, String>> = listOf(
         "Совет: неделю поживи в пассивном, посмотри журнал, раздай правила, потом включи активный.",
     "Если что-то не работает" to
         "Нажми ✓ сверху → смотри, где ⚠️, жми «Исправить». На Samsung обязательно сними ограничение батареи, " +
-        "иначе телефон усыпит монитор. Если не помогло — «Настройки» → «8. Обслуживание» → «Диагностика» → " +
-        "«Копировать» и пришли текст.",
+        "иначе телефон усыпит монитор. Если не помогло — «Настройки» → «8. Обслуживание» → «Журнал действий» → " +
+        "«Отправить»: там записано каждое действие программы и почему оно не получилось.",
     "Безопасно ли это" to
         "Программа ничего не отправляет в интернет (только по твоему нажатию узнаёт имя сайта). " +
         "Системные службы по умолчанию не трогаются. Всё, что сделано правилом «жёстко» или кнопкой «Отключить», можно вернуть.",

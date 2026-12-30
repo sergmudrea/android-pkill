@@ -318,6 +318,17 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 OutlinedButton(onClick = actions.importBackup) { Text("Восстановить") }
             }
             Text("Копия = все настройки и правила в одном файле. Можно перенести на другой телефон.", style = MaterialTheme.typography.bodySmall)
+            Text("Журнал действий", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Всё, что делала программа: нажатые кнопки, команды и их результат, ошибки, сбои. " +
+                    "Если что-то не работает — «Отправить» и пришли мне.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { actions.shareText("android-pkill: журнал действий", vm.actionLogText()) }) { Text("Отправить") }
+                OutlinedButton(onClick = { vm.showActionLog() }) { Text("Показать") }
+                TextButton(onClick = { vm.clearActionLog() }) { Text("Очистить") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { vm.showDiagnostics() }) { Text("Диагностика") }
                 OutlinedButton(onClick = { actions.openUrl("https://github.com/sergmudrea/android-pkill/releases/latest") }) { Text("Обновления") }

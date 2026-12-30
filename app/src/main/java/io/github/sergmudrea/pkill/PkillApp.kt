@@ -27,6 +27,7 @@ object Graph {
         // Device-protected storage is readable before the first unlock (Direct Boot), so the
         // monitor can start right after LOCKED_BOOT_COMPLETED.
         val store = storeContext(app)
+        ActionLog.init(store.filesDir)
         settings = Settings(store)
         rules = RuleStore(File(store.filesDir, "rules.json"))
         events = EventLog(File(store.filesDir, "events.tsv")).also { log ->
@@ -64,5 +65,11 @@ class PkillApp : Application() {
         // Modern TLS (1.3 + keying-material export) for adb pairing, also on old system Conscrypt.
         runCatching { java.security.Security.insertProviderAt(org.conscrypt.Conscrypt.newProvider(), 1) }
         Graph.init(this)
+        // Crashes go to the action log before the system handles them.
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { ActionLog.crash(e) }
+            prev?.uncaughtException(t, e)
+        }
     }
 }

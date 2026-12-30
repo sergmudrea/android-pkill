@@ -116,6 +116,7 @@ object ShellManager {
     val type: BackendType get() = _backend.value?.type ?: BackendType.NONE
 
     suspend fun detect(pref: BackendPref): BackendType = withContext(Dispatchers.IO) {
+        io.github.sergmudrea.pkill.ActionLog.add("ACCESS", "проверка доступа, выбор: $pref")
         val b: ShellBackend? = when (pref) {
             BackendPref.ROOT -> RootBackend.takeIf { it.check() }
             BackendPref.SHIZUKU -> ShizukuBackend.takeIf { it.permitted() }
@@ -128,6 +129,7 @@ object ShellManager {
                     ?: AdbBackend.takeIf { it.check() }
         }
         _backend.value = b
+        io.github.sergmudrea.pkill.ActionLog.add("ACCESS", "результат: ${b?.type?.label ?: "нет доступа"}")
         b?.type ?: BackendType.NONE
     }
 
@@ -137,7 +139,21 @@ object ShellManager {
     }
 
     suspend fun exec(script: String, timeoutMs: Long = 30_000): ShellResult = withContext(Dispatchers.IO) {
-        val b = _backend.value ?: return@withContext ShellResult(-1, "", "нет root/Shizuku")
-        Shell.run(b, script, timeoutMs)
+        val b = _backend.value ?: return@withContext ShellResult(-1, "", "нет доступа (root / встроенный adb / Shizuku)").also {
+            io.github.sergmudrea.pkill.ActionLog.add("SHELL", "нет доступа: ${io.github.sergmudrea.pkill.ActionLog.summarize(script)}")
+        }
+        val t0 = System.currentTimeMillis()
+        val r = Shell.run(b, script, timeoutMs)
+        val ms = System.currentTimeMillis() - t0
+        val summary = io.github.sergmudrea.pkill.ActionLog.summarize(script)
+        if (r.ok) {
+            io.github.sergmudrea.pkill.ActionLog.add("SHELL", "${b.type.name} ok ${ms}мс: $summary (вывод ${r.out.length} симв.)")
+        } else {
+            io.github.sergmudrea.pkill.ActionLog.add(
+                "SHELL",
+                "${b.type.name} КОД ${r.code} ${ms}мс: $summary | ошибка: ${r.err.trim().take(300)} | вывод: ${r.out.trim().takeLast(300)}",
+            )
+        }
+        r
     }
 }

@@ -208,7 +208,8 @@ object AdbBackend : ShellBackend {
             m.openStream("exec:sh")
         }
         val p = AdbProcess(s)
-        p.outputStream.write((script + "\necho \"${AdbProcess.RC_MARK}\$?\"\nexit\n").toByteArray())
+        // adb exec: has no separate stderr channel; merge it so error messages are not lost.
+        p.outputStream.write(("exec 2>&1\n" + script + "\necho \"${AdbProcess.RC_MARK}\$?\"\nexit\n").toByteArray())
         p.outputStream.flush()
         return p
     }
@@ -220,8 +221,9 @@ object AdbBackend : ShellBackend {
         if (connected) return true
         enableWirelessDebugging()
         connected = runCatching { PkillAdbManager.get(app).autoConnect(app, timeoutMs) }
-            .onFailure { Log.d(TAG, "connect failed: ${it.message}") }
+            .onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", "подключение не удалось", it) }
             .getOrDefault(false)
+        io.github.sergmudrea.pkill.ActionLog.add("ADB", if (connected) "подключено" else "не подключено (включена ли «Отладка по Wi-Fi», есть ли Wi-Fi?)")
         if (connected) afterConnect()
         return connected
     }
@@ -311,6 +313,7 @@ object AdbPairing {
                     override fun onResolveFailed(s: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(s: NsdServiceInfo) {
                         port = s.port
+                        io.github.sergmudrea.pkill.ActionLog.add("ADB", "найдена служба сопряжения, порт ${s.port}")
                         _state.value = "Нашёл сопряжение (порт ${s.port}). Введи код в уведомлении."
                         notify(app, "Введи код сопряжения", "6 цифр из окна «Сопряжение по коду»", true)
                     }
@@ -355,7 +358,8 @@ object AdbPairing {
         scope.launch {
             val ok = runCatching {
                 PkillAdbManager.get(app).pair("127.0.0.1", p, code.trim())
-            }.onFailure { Log.w("pkill-adb", "pair failed", it) }.getOrDefault(false)
+            }.onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", "сопряжение не удалось", it) }.getOrDefault(false)
+            io.github.sergmudrea.pkill.ActionLog.add("ADB", "сопряжение порт $p: ${if (ok) "успешно" else "не удалось"}")
             if (ok) {
                 AdbBackend.markPaired()
                 stopDiscovery(app)

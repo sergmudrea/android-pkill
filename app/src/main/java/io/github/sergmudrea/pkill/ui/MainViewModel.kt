@@ -229,6 +229,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelClean() = _ui.update { it.copy(cleanPlan = null) }
 
     fun clean(pkgs: List<String>) = viewModelScope.launch {
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "очистка памяти: ${pkgs.size} приложений: ${pkgs.joinToString().take(400)}")
         _ui.update { it.copy(cleanPlan = null, cleaning = true) }
         val app = getApplication<Application>()
         val before = _ui.value.procs.sumOf { it.rssKb }
@@ -293,6 +294,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             toast("Не подключилось: включи «Отладку по Wi-Fi» (нужен Wi-Fi) или сделай сопряжение")
         }
+    }
+
+    private val labels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Human-readable app name ("Telegram") for a package or process name; null if not an installed app. */
+    fun appLabel(nameOrPkg: String): String? {
+        val pkg = nameOrPkg.substringBefore(':')
+        if (!pkg.contains('.')) return null
+        val v = labels.getOrPut(pkg) {
+            runCatching {
+                val pm = getApplication<Application>().packageManager
+                pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
+            }.getOrDefault("")
+        }
+        return v.takeIf { it.isNotBlank() && it != pkg }
+    }
+
+    fun actionLogText(): String = io.github.sergmudrea.pkill.ActionLog.text()
+
+    fun showActionLog() {
+        _ui.update { it.copy(textDialog = "Журнал действий" to io.github.sergmudrea.pkill.ActionLog.text().takeLast(60_000)) }
+    }
+
+    fun clearActionLog() {
+        io.github.sergmudrea.pkill.ActionLog.clear()
+        toast("Журнал действий очищен")
     }
 
     private val uidNames = HashMap<Int, String>()
@@ -362,8 +389,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _toast.tryEmit(msg)
     }
 
-    private fun report(what: String, r: ShellResult) =
-        toast(if (r.ok) "$what: готово" else "$what: ошибка ${r.code} ${r.err.trim().take(160)}")
+    private fun report(what: String, r: ShellResult) {
+        val detail = r.err.trim().ifBlank { r.out.trim() }.take(160)
+        io.github.sergmudrea.pkill.ActionLog.add("RESULT", "$what → код ${r.code} ${detail}")
+        toast(if (r.ok) "$what: готово" else "$what: не получилось — ${detail.ifBlank { "код ${r.code}" }}")
+    }
 
     fun detect() = viewModelScope.launch {
         val t = ShellManager.detect(settings.value.backendPref)
@@ -393,12 +423,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun explain(p: ProcInfo): Explanation =
         scanner.explain(p, _ui.value.procs.associateBy { it.pid }, _ui.value.events, _ui.value.net)
 
+    /**
+     * Without root Android forbids signalling other users' processes (adb/Shizuku run as "shell").
+     * Then app processes are closed the system way instead: KILL → force-stop, TERM → am kill.
+     */
     fun signal(p: ProcInfo, sig: Sig) = viewModelScope.launch {
-        report("${sig.ru} → ${p.name}", Enforcer.signal(p.pid, sig))
-        if (sig == Sig.KILL || sig == Sig.TERM) scan(false)
+        val root = ShellManager.type == BackendType.ROOT
+        val ownable = p.uid == 2000 // processes of the adb shell user itself
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "кнопка ${sig.ru} → ${p.name} pid=${p.pid} uid=${p.uid} доступ=${ShellManager.type}")
+        if (ShellManager.backend.value == null) {
+            toast("Нет доступа: настрой root или встроенный adb (Настройки → 1)")
+            return@launch
+        }
+        if (root || ownable) {
+            report("${sig.ru} → ${p.name}", Enforcer.signal(p.pid, sig))
+        } else {
+            val pkg = p.pkg
+            when {
+                pkg != null && (sig == Sig.KILL || sig == Sig.TERM) -> {
+                    val r = if (sig == Sig.KILL) Enforcer.forceStop(pkg) else ShellManager.exec("am kill $pkg")
+                    report(if (sig == Sig.KILL) "Закрыто приложение $pkg" else "Выгружено из фона $pkg", r)
+                }
+                sig == Sig.STOP || sig == Sig.CONT -> toast("Заморозка процесса работает только с root")
+                else -> toast("Это системный процесс (uid ${p.uid}): без root его закрыть нельзя")
+            }
+        }
+        if (sig == Sig.KILL || sig == Sig.TERM) {
+            kotlinx.coroutines.delay(800)
+            scan(false)
+        }
     }
 
     fun forceStop(pkg: String) = viewModelScope.launch {
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "кнопка Force-stop → $pkg")
         report("force-stop $pkg", Enforcer.forceStop(pkg))
         scan(false)
     }
@@ -409,6 +466,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRule(key: String, policy: Policy?) {
         val k = key.trim()
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "правило $k → ${policy?.name ?: "удалено"}")
         if (!Names.safe(k)) {
             toast("Недопустимое имя: «$k»")
             return
@@ -444,6 +502,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearLog() = Graph.events.clear()
 
     fun setMonitor(on: Boolean) {
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "монитор ${if (on) "вкл" else "выкл"}")
         Graph.settings.update { it.copy(monitorEnabled = on) }
         if (on) startMonitor() else getApplication<Application>().stopService(Intent(getApplication(), MonitorService::class.java))
     }
