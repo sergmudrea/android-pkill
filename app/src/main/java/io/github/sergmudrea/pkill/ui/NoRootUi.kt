@@ -180,7 +180,6 @@ fun TrafficPanel(vm: MainViewModel, actions: UiActions) {
                     supportingContent = {
                         Text("↓ ${fmtBytes(a.rxBytes)}   ↑ ${fmtBytes(a.txBytes)}   ${a.pkg}", style = MaterialTheme.typography.bodySmall)
                     },
-                    modifier = Modifier.clickable { actions.pcapdroid(a.pkg.takeIf { it.contains('.') && !it.contains(' ') }) },
                 )
                 HorizontalDivider()
             }

@@ -364,6 +364,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Shows an explanatory text dialog. */
+    fun explain(title: String, text: String) = _ui.update { it.copy(textDialog = title to text) }
+
     fun closeDialog() = _ui.update { it.copy(textDialog = null) }
 
     fun showBootLog() = viewModelScope.launch {

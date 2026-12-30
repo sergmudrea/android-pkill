@@ -185,13 +185,15 @@ class MainActivity : ComponentActivity() {
         try {
             pcapdroidResult.launch(i)
         } catch (_: ActivityNotFoundException) {
-            vm.toast("Установи PCAPdroid (бесплатно, Google Play / F-Droid)")
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$PCAPDROID"))) }
-                .onFailure {
-                    runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$PCAPDROID")))
-                    }
-                }
+            io.github.sergmudrea.pkill.ActionLog.add("UI", "PCAPdroid не установлен — показано объяснение")
+            vm.explain(
+                "Захват пакетов без root",
+                "Чтобы увидеть сами пакеты приложения (что и куда отправляется) без root, android-pkill использует " +
+                    "отдельную бесплатную программу PCAPdroid — она перехватывает трафик через локальный VPN и умеет " +
+                    "сохранять его в файл для Wireshark.\n\nОна НЕ обязательна: трафик по приложениям и DNS (какие сайты) " +
+                    "android-pkill показывает сам во вкладке «Сеть». Если пакеты нужны — найди «PCAPdroid» в Google Play " +
+                    "или F-Droid, установи и нажми «Пакеты» ещё раз.",
+            )
         }
     }
 
