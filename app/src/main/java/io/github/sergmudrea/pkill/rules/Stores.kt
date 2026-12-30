@@ -240,6 +240,12 @@ class Settings(ctx: Context) {
         p.edit().putString("json", toJson(n).toString()).apply()
     }
 
+    /** Writes to disk right now (before the app restarts itself; update() saves in the background). */
+    @Synchronized
+    fun flush() {
+        p.edit().putString("json", toJson(_state.value).toString()).commit()
+    }
+
     fun reset(keepAccess: Boolean = true) = update { old ->
         SettingsState().let { if (keepAccess) it.copy(backendPref = old.backendPref, onboarded = true) else it }
     }

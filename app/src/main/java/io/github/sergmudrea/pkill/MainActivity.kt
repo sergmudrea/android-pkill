@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restart() {
+        // The new language must be on disk before the process ends, or the restart reads the old one.
+        Graph.settings.flush()
         val intent = packageManager.getLaunchIntentForPackage(packageName)!!
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         startActivity(intent)
