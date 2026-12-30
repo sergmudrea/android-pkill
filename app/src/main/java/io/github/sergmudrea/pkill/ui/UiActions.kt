@@ -11,4 +11,12 @@ class UiActions(
     val openAppSettings: (String) -> Unit,
     /** Built-in adb: start pairing and open Developer options. */
     val startAdbPairing: () -> Unit,
+    val requestNotifications: () -> Unit,
+    val openBatterySettings: () -> Unit,
+    /** Save settings + rules to a file the user picks. */
+    val exportBackup: () -> Unit,
+    val importBackup: () -> Unit,
+    val exportJournal: () -> Unit,
+    val copyText: (String) -> Unit,
+    val openUrl: (String) -> Unit,
 )

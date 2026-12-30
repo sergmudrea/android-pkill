@@ -97,13 +97,20 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
         return
     }
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(ProcFilter.HIDDEN) }
-    var sort by rememberSaveable { mutableStateOf(ProcSort.RISK) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var filter by rememberSaveable {
+        mutableStateOf(ProcFilter.entries.firstOrNull { it.name == settings.defaultFilter } ?: ProcFilter.HIDDEN)
+    }
+    var sort by rememberSaveable {
+        mutableStateOf(ProcSort.entries.firstOrNull { it.name == settings.defaultSort } ?: ProcSort.RISK)
+    }
     var selected by remember { mutableStateOf<ProcInfo?>(null) }
 
-    val shown = remember(ui.procs, query, filter, sort) {
+    val shown = remember(ui.procs, query, filter, sort, settings.showKernel) {
         val q = query.trim()
-        val list = ui.procs.filter { it.matches(filter) }.filter {
+        val list = ui.procs.filter { it.matches(filter) }
+            .filter { settings.showKernel || filter == ProcFilter.KERNEL || it.kind != ProcKind.KERNEL }
+            .filter {
             q.isEmpty() || it.name.contains(q, true) || it.args.contains(q, true) || it.pid.toString() == q
         }
         when (sort) {

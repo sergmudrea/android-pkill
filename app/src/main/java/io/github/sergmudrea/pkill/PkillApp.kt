@@ -29,7 +29,10 @@ object Graph {
         val store = storeContext(app)
         settings = Settings(store)
         rules = RuleStore(File(store.filesDir, "rules.json"))
-        events = EventLog(File(store.filesDir, "events.tsv"))
+        events = EventLog(File(store.filesDir, "events.tsv")).also { log ->
+            log.maxProvider = { settings.state.value.journalMax }
+            log.keep = { e -> io.github.sergmudrea.pkill.proc.EventParser.category(e.ev.tag) in settings.state.value.logCats }
+        }
         Notifications.createChannels(app)
         io.github.sergmudrea.pkill.shell.AdbBackend.init(app)
         io.github.sergmudrea.pkill.monitor.Enforcer.init(app)

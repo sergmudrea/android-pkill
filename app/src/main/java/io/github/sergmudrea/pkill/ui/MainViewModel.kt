@@ -49,6 +49,10 @@ data class UiState(
     val capturing: Boolean = false,
     val usageAccess: Boolean = false,
     val owner: Boolean = false,
+    val batteryOk: Boolean = false,
+    val checks: List<io.github.sergmudrea.pkill.maint.Check> = emptyList(),
+    val statusOpen: Boolean = false,
+    val helpOpen: Boolean = false,
     val ownerLogging: Boolean = false,
     val apps: List<AppUsage> = emptyList(),
     val appsBusy: Boolean = false,
@@ -128,7 +132,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isSuspended(pkg: String) = io.github.sergmudrea.pkill.admin.DeviceOwner.isSuspended(getApplication(), pkg)
 
+    fun refreshChecks() {
+        val app = getApplication<Application>()
+        val access = NoRoot.hasUsageAccess(app)
+        _ui.update {
+            it.copy(
+                usageAccess = access,
+                batteryOk = io.github.sergmudrea.pkill.maint.Maintenance.batteryOk(app),
+                checks = io.github.sergmudrea.pkill.maint.Maintenance.checks(app, it.moduleInstalled),
+            )
+        }
+    }
+
+    fun showStatus(open: Boolean) {
+        if (open) refreshChecks()
+        _ui.update { it.copy(statusOpen = open) }
+    }
+
+    fun showHelp(open: Boolean) = _ui.update { it.copy(helpOpen = open) }
+
+    fun showDiagnostics() {
+        val text = io.github.sergmudrea.pkill.maint.Maintenance.diagnostics(getApplication(), _ui.value.moduleInstalled)
+        _ui.update { it.copy(textDialog = "Диагностика" to text) }
+    }
+
+    fun finishOnboarding() = Graph.settings.update { it.copy(onboarded = true) }
+    fun restartOnboarding() = Graph.settings.update { it.copy(onboarded = false) }
+
+    fun resetSettings() {
+        Graph.settings.reset(keepAccess = true)
+        toast("Настройки сброшены")
+    }
+
+    fun forgetAdb() {
+        io.github.sergmudrea.pkill.shell.AdbBackend.forget()
+        toast("Сопряжение забыто")
+    }
+
+    fun toggleLogCat(c: io.github.sergmudrea.pkill.rules.LogCat) = Graph.settings.update {
+        it.copy(logCats = if (c in it.logCats) it.logCats - c else it.logCats + c)
+    }
+
+    fun dismissHint(id: String) = Graph.settings.update { it.copy(dismissedHints = it.dismissedHints + id) }
+
     fun onResume() {
+        refreshChecks()
         refreshOwner()
         val access = NoRoot.hasUsageAccess(getApplication())
         val changed = access != _ui.value.usageAccess
@@ -305,9 +353,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(f: (SettingsState) -> SettingsState) {
-        val before = settings.value.backendPref
+        val before = settings.value
         Graph.settings.update(f)
-        if (settings.value.backendPref != before) detect()
+        val now = settings.value
+        if (now.backendPref != before.backendPref) detect()
+        if (now.journalMax < before.journalMax) Graph.events.trim()
     }
 
     fun clearLog() = Graph.events.clear()

@@ -29,6 +29,25 @@ class RuleStore(private val file: File) {
         save()
     }
 
+    fun toJson(): JSONArray = JSONArray().also { a ->
+        _rules.value.values.sortedBy { it.key }.forEach {
+            a.put(JSONObject().put("key", it.key).put("policy", it.policy.name).put("harden", it.harden))
+        }
+    }
+
+    /** Replaces all rules with those in [a]; invalid entries are skipped. */
+    @Synchronized
+    fun replaceFrom(a: JSONArray) {
+        val m = (0 until a.length()).mapNotNull { i ->
+            runCatching {
+                val o = a.getJSONObject(i)
+                Rule(o.getString("key"), Policy.valueOf(o.getString("policy")), o.optBoolean("harden"))
+            }.getOrNull()
+        }.associateBy { it.key }
+        _rules.value = m
+        save()
+    }
+
     private fun load(): Map<String, Rule> = runCatching {
         val a = JSONArray(file.readText())
         (0 until a.length()).map { a.getJSONObject(it) }.map {
@@ -59,11 +78,18 @@ class EventLog(private val file: File) {
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<LoggedEvent>> = _items.asStateFlow()
 
+    /** Journal size and which observation categories are kept; set from Settings. */
+    @Volatile var maxProvider: () -> Int = { DEFAULT_MAX }
+    private val max: Int get() = maxProvider().coerceIn(50, HARD_MAX)
+    @Volatile var keep: (LoggedEvent) -> Boolean = { true }
+
     fun lastFor(pid: Int): LoggedEvent? = _items.value.firstOrNull { it.ev.pid == pid }
 
     @Synchronized
     fun add(e: LoggedEvent) {
-        _items.update { (listOf(e) + it).take(MAX) }
+        // Decisions (policy != null) are always kept; observations follow the user's categories.
+        if (e.policy == null && !keep(e)) return
+        _items.update { (listOf(e) + it).take(max) }
         runCatching { file.appendText(encode(e) + "\n") }
     }
 
@@ -71,6 +97,19 @@ class EventLog(private val file: File) {
     fun clear() {
         _items.value = emptyList()
         runCatching { file.delete() }
+    }
+
+    @Synchronized
+    fun trim() {
+        _items.update { it.take(max) }
+    }
+
+    /** Human-readable export. */
+    fun asText(fmt: (Long) -> String): String = _items.value.joinToString("\n") { e ->
+        listOf(
+            fmt(e.ev.timeMs), e.ev.tag, e.ev.process, "pid=${e.ev.pid}", "uid=${e.ev.uid}",
+            e.ev.type, e.ev.component, e.policy?.name ?: "-", e.action, e.reason,
+        ).joinToString(" | ")
     }
 
     private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
@@ -82,8 +121,8 @@ class EventLog(private val file: File) {
 
     private fun load(): List<LoggedEvent> = runCatching {
         val lines = file.readLines()
-        if (lines.size > MAX * 3) file.writeText(lines.takeLast(MAX).joinToString("\n", postfix = "\n"))
-        lines.takeLast(MAX).mapNotNull { l ->
+        if (lines.size > HARD_MAX * 2) file.writeText(lines.takeLast(HARD_MAX).joinToString("\n", postfix = "\n"))
+        lines.takeLast(HARD_MAX).mapNotNull { l ->
             val t = l.split('\t')
             if (t.size < 10) return@mapNotNull null
             LoggedEvent(
@@ -97,13 +136,28 @@ class EventLog(private val file: File) {
     }.getOrDefault(emptyList())
 
     companion object {
-        const val MAX = 400
+        const val DEFAULT_MAX = 400
+        const val HARD_MAX = 2000
     }
 }
 
+/** Journal categories the user can switch on/off. */
+enum class LogCat(val ru: String) {
+    STARTS("запуски процессов и служб"),
+    DEATHS("завершения, убийства системой, краши, зависания"),
+    UI("открытые экраны, экран вкл/выкл, блокировка, уведомления"),
+    NET("новые сетевые соединения"),
+    DNS("DNS-запросы"),
+    SECURITY("системный журнал безопасности (владелец устройства)"),
+}
+
 data class SettingsState(
+    // --- access & monitor
     val backendPref: BackendPref = BackendPref.AUTO,
     val monitorEnabled: Boolean = false,
+    /** Passive: only listen and log, never kill/freeze. */
+    val passive: Boolean = true,
+    // --- rules
     /** What to do with an app that has no rule. ALLOW = learning mode. */
     val defaultPolicy: Policy = Policy.ALLOW,
     val askTimeoutSec: Int = 30,
@@ -111,12 +165,32 @@ data class SettingsState(
     val askFallback: Policy = Policy.DENY,
     /** Do not apply the default policy to uid < 10000 (system services). */
     val protectSystem: Boolean = true,
-    /** Passive: only listen and log, never kill/freeze. */
-    val passive: Boolean = true,
-    /** Log new network endpoints (polls /proc/net every 20 s while the monitor runs). */
+    // --- network
+    /** Log new network endpoints (polls /proc/net while the monitor runs). */
     val netLog: Boolean = false,
+    val netLogSec: Int = 20,
+    val netRefreshSec: Int = 4,
     /** DNS journal through the local VPN (no root needed); restarted after reboot. */
     val dnsVpn: Boolean = false,
+    // --- journal
+    val journalMax: Int = EventLog.DEFAULT_MAX,
+    val logCats: Set<LogCat> = LogCat.entries.toSet(),
+    // --- processes
+    val defaultFilter: String = "HIDDEN",
+    val defaultSort: String = "RISK",
+    val showKernel: Boolean = true,
+    val sweepSec: Int = 10,
+    // --- look
+    /** 0 = as system, 1 = light, 2 = dark */
+    val theme: Int = 0,
+    val dynamicColor: Boolean = true,
+    /** 0.85 compact, 1.0 normal, 1.15 large */
+    val textScale: Float = 1f,
+    val startTab: Int = 0,
+    val hints: Boolean = true,
+    val dismissedHints: Set<String> = emptySet(),
+    // --- first run
+    val onboarded: Boolean = false,
 )
 
 class Settings(ctx: Context) {
@@ -128,22 +202,18 @@ class Settings(ctx: Context) {
     fun update(f: (SettingsState) -> SettingsState) {
         val n = f(_state.value)
         _state.value = n
-        p.edit()
-            .putString("backend", n.backendPref.name)
-            .putBoolean("monitor", n.monitorEnabled)
-            .putString("default", n.defaultPolicy.name)
-            .putInt("timeout", n.askTimeoutSec)
-            .putString("fallback", n.askFallback.name)
-            .putBoolean("protectSystem", n.protectSystem)
-            .putBoolean("passive", n.passive)
-            .putBoolean("netLog", n.netLog)
-            .putBoolean("dnsVpn", n.dnsVpn)
-            .apply()
+        p.edit().putString("json", toJson(n).toString()).apply()
+    }
+
+    fun reset(keepAccess: Boolean = true) = update { old ->
+        SettingsState().let { if (keepAccess) it.copy(backendPref = old.backendPref, onboarded = true) else it }
     }
 
     private fun read(): SettingsState {
+        p.getString("json", null)?.let { j -> runCatching { return fromJson(JSONObject(j)) } }
+        // v0.1–0.5 stored separate keys: migrate them once
         val d = SettingsState()
-        return SettingsState(
+        return d.copy(
             backendPref = enumOr(p.getString("backend", null), d.backendPref),
             monitorEnabled = p.getBoolean("monitor", d.monitorEnabled),
             defaultPolicy = enumOr(p.getString("default", null), d.defaultPolicy),
@@ -153,9 +223,69 @@ class Settings(ctx: Context) {
             passive = p.getBoolean("passive", d.passive),
             netLog = p.getBoolean("netLog", d.netLog),
             dnsVpn = p.getBoolean("dnsVpn", d.dnsVpn),
+            onboarded = p.contains("monitor"),
         )
     }
 
-    private inline fun <reified T : Enum<T>> enumOr(v: String?, def: T): T =
-        v?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: def
+    companion object {
+        fun toJson(s: SettingsState): JSONObject = JSONObject()
+            .put("backendPref", s.backendPref.name)
+            .put("monitorEnabled", s.monitorEnabled)
+            .put("passive", s.passive)
+            .put("defaultPolicy", s.defaultPolicy.name)
+            .put("askTimeoutSec", s.askTimeoutSec)
+            .put("askFallback", s.askFallback.name)
+            .put("protectSystem", s.protectSystem)
+            .put("netLog", s.netLog)
+            .put("netLogSec", s.netLogSec)
+            .put("netRefreshSec", s.netRefreshSec)
+            .put("dnsVpn", s.dnsVpn)
+            .put("journalMax", s.journalMax)
+            .put("logCats", JSONArray(s.logCats.map { it.name }))
+            .put("defaultFilter", s.defaultFilter)
+            .put("defaultSort", s.defaultSort)
+            .put("showKernel", s.showKernel)
+            .put("sweepSec", s.sweepSec)
+            .put("theme", s.theme)
+            .put("dynamicColor", s.dynamicColor)
+            .put("textScale", s.textScale.toDouble())
+            .put("startTab", s.startTab)
+            .put("hints", s.hints)
+            .put("dismissedHints", JSONArray(s.dismissedHints.toList()))
+            .put("onboarded", s.onboarded)
+
+        fun fromJson(j: JSONObject): SettingsState {
+            val d = SettingsState()
+            fun arr(k: String): List<String>? = j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }
+            return SettingsState(
+                backendPref = enumOr(j.optString("backendPref"), d.backendPref),
+                monitorEnabled = j.optBoolean("monitorEnabled", d.monitorEnabled),
+                passive = j.optBoolean("passive", d.passive),
+                defaultPolicy = enumOr(j.optString("defaultPolicy"), d.defaultPolicy),
+                askTimeoutSec = j.optInt("askTimeoutSec", d.askTimeoutSec).coerceIn(5, 300),
+                askFallback = enumOr(j.optString("askFallback"), d.askFallback),
+                protectSystem = j.optBoolean("protectSystem", d.protectSystem),
+                netLog = j.optBoolean("netLog", d.netLog),
+                netLogSec = j.optInt("netLogSec", d.netLogSec).coerceIn(5, 600),
+                netRefreshSec = j.optInt("netRefreshSec", d.netRefreshSec).coerceIn(1, 60),
+                dnsVpn = j.optBoolean("dnsVpn", d.dnsVpn),
+                journalMax = j.optInt("journalMax", d.journalMax).coerceIn(50, EventLog.HARD_MAX),
+                logCats = arr("logCats")?.mapNotNull { n -> LogCat.entries.firstOrNull { it.name == n } }?.toSet() ?: d.logCats,
+                defaultFilter = j.optString("defaultFilter", d.defaultFilter),
+                defaultSort = j.optString("defaultSort", d.defaultSort),
+                showKernel = j.optBoolean("showKernel", d.showKernel),
+                sweepSec = j.optInt("sweepSec", d.sweepSec).coerceIn(3, 300),
+                theme = j.optInt("theme", d.theme).coerceIn(0, 2),
+                dynamicColor = j.optBoolean("dynamicColor", d.dynamicColor),
+                textScale = j.optDouble("textScale", d.textScale.toDouble()).toFloat().coerceIn(0.7f, 1.5f),
+                startTab = j.optInt("startTab", d.startTab).coerceIn(0, 4),
+                hints = j.optBoolean("hints", d.hints),
+                dismissedHints = arr("dismissedHints")?.toSet() ?: d.dismissedHints,
+                onboarded = j.optBoolean("onboarded", d.onboarded),
+            )
+        }
+
+        private inline fun <reified T : Enum<T>> enumOr(v: String?, def: T): T =
+            v?.takeIf { it.isNotEmpty() }?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: def
+    }
 }

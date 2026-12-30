@@ -3,26 +3,28 @@
 package io.github.sergmudrea.pkill.ui
 
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -31,12 +33,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,7 +51,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sergmudrea.pkill.Graph
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,14 +65,22 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDef
 
 @Composable
 fun PkillTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val s by Graph.settings.state.collectAsStateWithLifecycle()
+    val dark = when (s.theme) {
+        1 -> false
+        2 -> true
+        else -> isSystemInDarkTheme()
+    }
     val ctx = LocalContext.current
     val scheme = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        s.dynamicColor && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         dark -> darkColorScheme()
         else -> lightColorScheme()
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * s.textScale)) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }
 
 private data class Tab(val title: String, val icon: ImageVector)
@@ -78,28 +95,43 @@ private val TABS = listOf(
 
 @Composable
 fun AppRoot(vm: MainViewModel, actions: UiActions) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val backend by vm.backend.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    if (!settings.onboarded) {
+        Onboarding(vm, actions)
+        return
+    }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab) }
+    val backend by vm.backend.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(Unit) { vm.refreshChecks() }
+    val problems = ui.checks.count { !it.ok && !it.optional }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
+                    Column(Modifier.clickable { vm.showStatus(true) }) {
                         Text("android-pkill")
                         Text(
-                            "доступ: ${backend?.type?.label ?: if (ui.usageAccess) "без root (история использования)" else "нет — нужен root или Shizuku"}",
+                            "доступ: ${backend?.type?.label ?: if (ui.usageAccess) "без root" else "нет"}" +
+                                if (problems > 0) " · исправить: $problems" else "",
                             style = MaterialTheme.typography.labelSmall,
+                            color = if (problems > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 actions = {
+                    IconButton(onClick = { vm.showStatus(true) }) {
+                        Icon(
+                            if (problems > 0) Icons.Default.Warning else Icons.Default.CheckCircle,
+                            "Что работает",
+                            tint = if (problems > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    IconButton(onClick = { vm.showHelp(true) }) { Icon(Icons.Default.Info, "Справка") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Монитор ", style = MaterialTheme.typography.labelMedium)
                         Switch(checked = settings.monitorEnabled, onCheckedChange = { vm.setMonitor(it) })
                     }
                 },
@@ -141,16 +173,31 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                     }
                 },
                 confirmButton = { TextButton(onClick = { vm.closeDialog() }) { Text("Закрыть") } },
+                dismissButton = { TextButton(onClick = { actions.copyText(text) }) { Text("Копировать") } },
             )
         }
         Box(Modifier.padding(pad)) {
             when (tab) {
-                0 -> ProcessesScreen(vm, actions)
-                1 -> NetworkScreen(vm, actions)
-                2 -> EventsScreen(vm)
-                3 -> RulesScreen(vm)
+                0 -> Column {
+                    TabHint(vm, "procs", "Здесь все работающие программы. Нажми на строку — увидишь, кто её запустил, и кнопки «Убить» и «Правило».")
+                    ProcessesScreen(vm, actions)
+                }
+                1 -> Column {
+                    TabHint(vm, "net", "Кто куда ходит в интернет. «трафик» — сколько за сутки, «DNS» — на какие сайты.")
+                    NetworkScreen(vm, actions)
+                }
+                2 -> Column {
+                    TabHint(vm, "log", "Всё, что происходило. Нажми на запись с программой — поставишь ей правило.")
+                    EventsScreen(vm)
+                }
+                3 -> Column {
+                    TabHint(vm, "rules", "Кому что можно: автоматом, спрашивать или запрещать. «Жёстко» — без фона и автозапуска.")
+                    RulesScreen(vm)
+                }
                 else -> SettingsScreen(vm, actions)
             }
         }
     }
+    StatusSheet(vm, actions) { tab = 4 }
+    HelpDialog(vm)
 }

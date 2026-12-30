@@ -89,10 +89,11 @@ private fun ConnectionsPanel(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
 
     // Auto-refresh only while this tab is on screen: nothing runs in the background.
-    LaunchedEffect(live) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    LaunchedEffect(live, settings.netRefreshSec) {
         vm.refreshNet()
         while (live) {
-            delay(4_000)
+            delay(settings.netRefreshSec * 1000L)
             vm.refreshNet()
         }
     }
@@ -116,7 +117,7 @@ private fun ConnectionsPanel(vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Switch(checked = live, onCheckedChange = { live = it })
-            Text(if (live) "обновление каждые 4 с" else "пауза", style = MaterialTheme.typography.labelMedium)
+            Text(if (live) "обновление каждые ${settings.netRefreshSec} с" else "пауза", style = MaterialTheme.typography.labelMedium)
             OutlinedButton(onClick = { vm.refreshNet() }) { Text("Обновить") }
         }
         Row(

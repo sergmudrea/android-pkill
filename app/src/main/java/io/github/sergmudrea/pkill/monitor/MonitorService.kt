@@ -161,7 +161,7 @@ class MonitorService : Service() {
         val asked = HashSet<Int>()
         val ws = Regex("\\s+")
         while (currentCoroutineContext().isActive) {
-            delay(10_000)
+            delay(Graph.settings.state.value.sweepSec * 1000L)
             val s = Graph.settings.state.value
             if (s.passive || ShellManager.type != BackendType.ROOT) continue
             val native = Graph.rules.rules.value.filterValues { it.policy != Policy.ALLOW && !it.key.contains('.') }
@@ -195,7 +195,7 @@ class MonitorService : Service() {
         val seen = HashSet<String>()
         var first = true
         while (currentCoroutineContext().isActive) {
-            delay(if (first) 5_000 else 20_000)
+            delay(if (first) 5_000 else Graph.settings.state.value.netLogSec * 1000L)
             if (!Graph.settings.state.value.netLog || ShellManager.backend.value == null) continue
             val out = ShellManager.exec(
                 "for f in tcp tcp6 udp udp6; do echo \"@@N\$f\"; cat /proc/net/\$f 2>/dev/null; done; echo @@END",

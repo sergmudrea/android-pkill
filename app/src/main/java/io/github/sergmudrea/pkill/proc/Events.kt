@@ -86,6 +86,16 @@ object EventParser {
         }
     }
 
+    /** Journal category of an event tag (the user can switch categories off). */
+    fun category(tag: String): io.github.sergmudrea.pkill.rules.LogCat = when (tag) {
+        "am_proc_start", "native", "u_fgs_start", "u_fgs_stop" -> io.github.sergmudrea.pkill.rules.LogCat.STARTS
+        "am_proc_died", "am_kill", "am_crash", "am_anr", "am_low_memory" -> io.github.sergmudrea.pkill.rules.LogCat.DEATHS
+        "net" -> io.github.sergmudrea.pkill.rules.LogCat.NET
+        "dns" -> io.github.sergmudrea.pkill.rules.LogCat.DNS
+        "sec_proc_start", "sec_adb", "sec_media" -> io.github.sergmudrea.pkill.rules.LogCat.SECURITY
+        else -> io.github.sergmudrea.pkill.rules.LogCat.UI
+    }
+
     fun ru(type: String): String = when (type) {
         "am_proc_start" -> "запуск"
         "am_proc_died" -> "завершился"
