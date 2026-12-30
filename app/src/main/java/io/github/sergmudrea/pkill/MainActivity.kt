@@ -212,6 +212,13 @@ class MainActivity : ComponentActivity() {
         }.onSuccess { vm.toast("pcap сохранён — открой в Wireshark") }.onFailure { vm.toast("Не удалось сохранить: ${it.message}") }
     }
 
+    private fun startAdbPairing() {
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "кнопка «Сопряжение» adb")
+        io.github.sergmudrea.pkill.shell.AdbPairing.start(this)
+        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+            .onFailure { vm.toast("Включи Параметры разработчика: 7 раз нажми «Номер сборки»") }
+    }
+
     private fun openAppSettings(pkg: String) {
         runCatching {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
