@@ -22,7 +22,7 @@ It works **without root**: a built-in adb client pairs with the phone over Wirel
 1. [Install](#install)
 2. [First start: the setup wizard](#first-start-the-setup-wizard)
 3. [Access levels: root, built-in adb, Shizuku, none](#access-levels)
-4. [The screen, tab by tab](#the-screen-tab-by-tab): [Task manager](#task-manager-first-tab), [Apps](#apps), [Apps that come back after closing](#apps-that-come-back-after-closing)
+4. [The screen, tab by tab](#the-screen-tab-by-tab): [Home](#home), [Freeze](#freeze-like-hail), [No internet](#no-internet-for-an-app-like-netguard--pcapdroids-firewall), [LSPosed](#lsposed-module-block-before-start-like-thanox), [Task manager](#task-manager-tasks-tab), [Apps](#apps), [Apps that come back after closing](#apps-that-come-back-after-closing)
 5. [Monitor: passive and active mode](#monitor-passive-and-active-mode)
 6. [Rules](#rules)
 7. [Free memory (🧹)](#free-memory)
@@ -82,7 +82,7 @@ Since Android 7 a normal app can see only its own processes. To see the rest, an
 
 ### The screen, tab by tab
 
-Five tabs at the bottom: **Task manager** (Processes and the other Windows-style tabs) · **Apps** (Installed, Autostart, Rules) · **Network** · **Journal** · **Settings**.
+Five tabs at the bottom: **Home** · **Apps** (Installed, Autostart, Frozen, Rules) · **Tasks** (the task manager with Windows-style tabs) · **Network** · **Settings**. The bell icon at the top opens the **Journal** from any tab; Back returns to Home.
 
 At the top: the app name, the current access, the **Monitor** switch, the **✓** icon (what works, with "Fix" buttons; it turns ⚠ when something needs attention) and the **?** icon (plain-language help). Each tab has a short hint at the top; hide it with **Got it** or turn all hints off in Settings → 7. Appearance.
 
@@ -117,7 +117,51 @@ Every running program.
   - *Disable app* (`pm disable-user`: gone from the launcher until enabled again), *Suspend completely* (device owner mode).
 - **Start rule** for this app and the **Strict** switch.
 
-#### Task manager (first tab)
+#### Home
+
+The first screen, in plain words:
+
+- **Protection status:** *Full control* (root), *Extended mode* (built-in adb) or *Basic mode* (tap to connect adb). The **Guard** switch turns the monitor on and off.
+- **Phone health:** four round gauges for memory, CPU, battery (with temperature) and storage. Green is fine, orange is busy, red needs attention. A warning appears when the battery is hot.
+- **Speed up:** the big button. It closes the apps you are not using (the same as *Free memory*).
+- **Using the most now:** the top 5 apps by memory and CPU, with their icons and a **Close** button.
+- **Needs attention:** suspicious processes, apps that come back after closing, something to fix, apps without internet, frozen apps. Each line opens the right place.
+- **Quick actions:** *What starts by itself*, *Freeze / unfreeze*, *Block internet*, *What happened*.
+- **Latest events:** the last five journal entries.
+
+#### Simple view and expert mode
+
+By default the app shows only what a normal person needs: app names and icons, memory, CPU, why an app started. **Settings → Expert mode** adds the technical parts: process numbers (PID/UID), system and kernel processes, the *Users*, *Details* and *Services* tabs and the deep scan.
+
+#### Freeze (like Hail)
+
+**Freeze** puts an app to sleep completely: it cannot start by itself or be opened, its notifications are hidden and its icon turns grey. Nothing is deleted; **Unfreeze** brings it back at once. It uses Android's own *suspend* (`pm suspend`), with adb, root or device owner.
+
+- In an app's card: the **Freeze** switch.
+- **Apps → Frozen:** what is frozen now, and the **freeze list**.
+- The freeze list is frozen or unfrozen in one go: from **Home → Freeze / unfreeze** or from the **Quick Settings tile** (pull the shade down twice → edit → add *Freeze apps*).
+
+#### No internet for an app (like NetGuard / PCAPdroid's firewall)
+
+The **No internet** switch in an app's card cuts that app off the network, without root. android-pkill starts a local VPN that only the blocked apps go through and drops their packets, so other apps are not slowed down at all. The list is at the top of the **Network** tab with an *Allow internet* button for each app, and it stays after a reboot. Android allows one VPN at a time, so blocking stops the DNS log and the packet capture while it runs.
+
+#### Batch actions (like App Manager)
+
+In **Apps → Installed**, press and hold an app to start picking. Tap more apps, then use the bar at the top: *Close app*, *Freeze*, *Unfreeze*, *Block autostart*, *No internet*, *Allow internet*, *Add to the freeze list*.
+
+#### CPU per process (like TaskManager / Pensum)
+
+Every refresh compares how much CPU time each process used since the previous one (from `/proc/<pid>/stat`). The share of the whole CPU is shown in the process list, on Home and in *Details*; sort by **CPU** to find what heats the phone.
+
+#### LSPosed module: block before start (like Thanox)
+
+android-pkill is also an LSPosed (Xposed) module. Inside the system it hooks the method that creates every app process (`ProcessList.startProcessLocked` on Android 10+, `ActivityManagerService.startProcessLocked` before). An app with the rule **deny** is then not started at all in the background: no process is born, nothing has to be killed afterwards, and the start is written to the journal as *blocked (LSPosed)*.
+
+- **Needs root:** Magisk or KernelSU with Zygisk and LSPosed. In LSPosed enable the android-pkill module, tick **System Framework** and **android-pkill**, reboot. Without root this is impossible: LSPatch can patch single apps but not the system.
+- **Settings → 9. Extra → LSPosed module** shows whether it is active and has two switches: *Block background starts* and *Also when I open them*. If the second one is off, you can still open a denied app yourself.
+- System uids and key apps (system UI, phone, settings, Google Play services, keyboards, the launcher) are never blocked.
+
+#### Task manager (Tasks tab)
 
 The first bottom tab has the same tabs as Windows Task Manager, in a scrollable row at the top:
 
@@ -344,7 +388,7 @@ For developers: in Kotlin a text is `tr("key", arg0, arg1)`; `I18n` loads the fi
 
 ### Honest limitations
 
-- A start is caught **as it happens**, not before. With root the process is frozen within milliseconds, but it is born. Blocking *before* the start needs a hook in `system_server` (a planned LSPosed module).
+- A start is caught **as it happens**, not before, unless the LSPosed module is active (root). With root the process is frozen within milliseconds, but it is born; with the module it is not born at all.
 - Without root, signals to other apps' processes are not allowed; the app closes them the system way (force-stop) instead.
 - HTTPS content is encrypted: the sniffer shows where and how much, not what.
 - On Android 10+ per-uid traffic comes from `dumpsys netstats` (a summary per period), not from live kernel counters.
@@ -371,7 +415,7 @@ CI (GitHub Actions) runs the tests, builds the APKs and the Magisk module, and p
 
 ### Roadmap
 
-- [ ] LSPosed module: block before start (hook `ProcessList.startProcessLocked`)
+- [x] LSPosed module: block before start (hook `ProcessList.startProcessLocked`)
 - [ ] Rule profiles (home / work / night)
 - [ ] Import the root module's boot log into the main journal
 - [ ] More built-in languages: send a JSON file
@@ -401,7 +445,7 @@ MIT
 1. [Установка](#установка)
 2. [Первый запуск: мастер настройки](#первый-запуск-мастер-настройки)
 3. [Уровни доступа: root, встроенный adb, Shizuku, без доступа](#уровни-доступа)
-4. [Экран по вкладкам](#экран-по-вкладкам): [Диспетчер задач](#диспетчер-задач-первая-вкладка), [Приложения](#приложения), [Приложения, которые возвращаются после закрытия](#приложения-которые-возвращаются-после-закрытия)
+4. [Экран по вкладкам](#экран-по-вкладкам): [Главная](#главная), [Заморозка](#заморозка-как-в-hail), [Без интернета](#без-интернета-для-приложения-как-фаервол-netguard--pcapdroid), [LSPosed](#модуль-lsposed-запрет-до-старта-как-thanox), [Диспетчер задач](#диспетчер-задач-вкладка-диспетчер), [Приложения](#приложения), [Приложения, которые возвращаются после закрытия](#приложения-которые-возвращаются-после-закрытия)
 5. [Монитор: пассивный и активный режим](#монитор-пассивный-и-активный-режим)
 6. [Правила](#правила)
 7. [Очистка памяти (🧹)](#очистка-памяти)
@@ -461,7 +505,7 @@ MIT
 
 ### Экран по вкладкам
 
-Внизу пять вкладок: **Диспетчер задач** (Процессы и остальные вкладки как в Windows) · **Приложения** (Установленные, Автозапуск, Правила) · **Сеть** · **Журнал** · **Настройки**.
+Внизу пять вкладок: **Главная** · **Приложения** (Установленные, Автозапуск, Замороженные, Правила) · **Диспетчер** (диспетчер задач со вкладками как в Windows) · **Сеть** · **Настройки**. Колокольчик сверху открывает **Журнал** с любой вкладки; «Назад» возвращает на Главную.
 
 Сверху: название, текущий доступ, переключатель **«Монитор»**, значок **✓** (что работает, с кнопками «Исправить»; становится ⚠, если что-то требует внимания) и значок **?** (справка простыми словами). На каждой вкладке сверху короткая подсказка; скрыть её можно кнопкой **«Понятно»**, а все подсказки разом — в Настройки → 7. Внешний вид.
 
@@ -496,7 +540,51 @@ MIT
   - *Отключить приложение* (`pm disable-user`: пропадёт из лаунчера, пока не включишь обратно), *Приостановить совсем* (режим владельца устройства).
 - **Правило запуска** для этого приложения и переключатель **«Жёстко»**.
 
-#### Диспетчер задач (первая вкладка)
+#### Главная
+
+Первый экран, простыми словами:
+
+- **Защита:** *Полный контроль* (root), *Расширенный режим* (встроенный adb) или *Базовый режим* (нажми, чтобы подключить adb). Переключатель **«Охрана»** включает и выключает монитор.
+- **Состояние телефона:** четыре круглых индикатора — память, процессор, батарея (с температурой) и место. Зелёный — нормально, оранжевый — нагружено, красный — нужно внимание. Если батарея горячая, появится предупреждение.
+- **Ускорить:** большая кнопка. Закрывает приложения, которыми не пользуешься (то же, что «Очистка памяти»).
+- **Больше всего тратят сейчас:** 5 приложений, которые больше всех едят память и процессор, с иконками и кнопкой **«Закрыть»**.
+- **Требует внимания:** подозрительные процессы, приложения, которые возвращаются после закрытия, что-то, что нужно исправить, приложения без интернета, замороженные. Каждая строка открывает нужное место.
+- **Быстрые действия:** *Что запускается само*, *Заморозить / разморозить*, *Запретить интернет*, *Что происходило*.
+- **Последние события:** пять последних записей журнала.
+
+#### Простой вид и режим эксперта
+
+По умолчанию программа показывает только то, что нужно обычному человеку: названия и иконки приложений, память, процессор, почему приложение запустилось. **Настройки → Режим эксперта** добавляет технические подробности: номера процессов (PID/UID), системные процессы и ядро, вкладки *Пользователи*, *Подробности* и *Службы* и глубокую проверку.
+
+#### Заморозка (как в Hail)
+
+**Заморозка** полностью усыпляет приложение: оно не запустится само и не откроется, уведомления скрыты, иконка становится серой. Ничего не удаляется; **«Разморозить»** сразу возвращает всё как было. Используется собственная функция Android *suspend* (`pm suspend`) через adb, root или режим владельца устройства.
+
+- В карточке приложения: переключатель **«Заморозить»**.
+- **Приложения → Замороженные:** что заморожено сейчас и **список заморозки**.
+- Список заморозки замораживается и размораживается разом: **Главная → Заморозить / разморозить** или **плитка в шторке** (опусти шторку дважды → изменить → добавь «Заморозить»).
+
+#### Без интернета для приложения (как фаервол NetGuard / PCAPdroid)
+
+Переключатель **«Без интернета»** в карточке приложения отрезает его от сети, без root. android-pkill запускает локальный VPN, через который идут только запрещённые приложения, и отбрасывает их пакеты, поэтому остальные приложения не замедляются совсем. Список — вверху вкладки **«Сеть»**, у каждого приложения кнопка «Разрешить интернет»; после перезагрузки запрет сохраняется. Android разрешает только один VPN одновременно, поэтому пока работает запрет, DNS-журнал и захват пакетов выключены.
+
+#### Пакетные действия (как в App Manager)
+
+В **Приложения → Установленные** зажми приложение — начнётся выбор. Отметь ещё приложения и выбери действие на панели сверху: *Закрыть*, *Заморозить*, *Разморозить*, *Запретить автозапуск*, *Без интернета*, *Разрешить интернет*, *В список заморозки*.
+
+#### Процессор по каждому процессу (как TaskManager / Pensum)
+
+При каждом обновлении программа сравнивает, сколько процессорного времени каждый процесс потратил с прошлого раза (из `/proc/<pid>/stat`). Доля от всего процессора видна в списке процессов, на Главной и в «Подробностях»; сортировка **по процессору** покажет, что греет телефон.
+
+#### Модуль LSPosed: запрет до старта (как Thanox)
+
+android-pkill — ещё и модуль LSPosed (Xposed). Внутри системы он перехватывает метод, который создаёт каждый процесс приложения (`ProcessList.startProcessLocked` на Android 10+, `ActivityManagerService.startProcessLocked` раньше). Приложение с правилом **«запрещать»** тогда вообще не запускается в фоне: процесс не рождается, убивать потом нечего, а в журнал пишется *запрещён (LSPosed)*.
+
+- **Нужен root:** Magisk или KernelSU с Zygisk и LSPosed. В LSPosed включи модуль android-pkill, отметь **«Системный фреймворк»** и **android-pkill**, перезагрузись. Без root это невозможно: LSPatch умеет патчить отдельные приложения, но не систему.
+- **Настройки → 9. Дополнительно → Модуль LSPosed** показывает, работает ли он, и даёт два переключателя: *Запрещать фоновый запуск* и *И когда я их открываю*. Если второй выключен, запрещённое приложение можно открыть самому.
+- Системные uid и ключевые приложения (системный интерфейс, телефон, настройки, сервисы Google Play, клавиатуры, лаунчер) не блокируются никогда.
+
+#### Диспетчер задач (вкладка «Диспетчер»)
 
 На первой нижней вкладке — те же вкладки, что в диспетчере задач Windows, строкой сверху (листается вбок):
 
@@ -723,7 +811,7 @@ MIT
 
 ### Честные ограничения
 
-- Запуск ловится **в момент** старта, а не до него. С root процесс замораживается за миллисекунды, но успевает родиться. Запрет *до* старта возможен только хуком в `system_server` (в планах модуль LSPosed).
+- Без модуля LSPosed запуск ловится **в момент** старта, а не до него. С root процесс замораживается за миллисекунды, но успевает родиться; с модулем LSPosed (нужен root) он не рождается вовсе.
 - Без root сигналы процессам чужих приложений запрещены; вместо этого программа закрывает их системным способом (force-stop).
 - HTTPS зашифрован: сниффер показывает, куда и сколько, но не что именно.
 - На Android 10+ трафик по uid берётся из `dumpsys netstats` (сводка за период), а не из живых счётчиков ядра.
@@ -750,7 +838,7 @@ CI (GitHub Actions) прогоняет тесты, собирает APK и мо�
 
 ### Планы
 
-- [ ] Модуль LSPosed: запрет до старта (хук `ProcessList.startProcessLocked`)
+- [x] Модуль LSPosed: запрет до старта (хук `ProcessList.startProcessLocked`)
 - [ ] Профили правил (дом / работа / ночь)
 - [ ] Журнал загрузки root-модуля — в общий журнал программы
 - [ ] Больше встроенных языков: присылай JSON-файл
