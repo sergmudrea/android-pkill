@@ -197,6 +197,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What "Очистить память" would close: every user app except essentials and the keep-list. */
     fun prepareClean() = viewModelScope.launch {
+        if (ShellManager.backend.value == null && android.os.Build.VERSION.SDK_INT >= 34) {
+            toast("Без доступа Android 14+ не даёт закрывать чужие приложения. Подключи встроенный adb (Настройки → 1)")
+            return@launch
+        }
         val s = settings.value
         val self = getApplication<Application>().packageName
         val rules = Graph.rules.rules.value

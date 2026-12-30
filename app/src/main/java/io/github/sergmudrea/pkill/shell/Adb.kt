@@ -136,13 +136,17 @@ private class AdbProcess(private val stream: AdbStream) : Process() {
         val src: InputStream = stream.openInputStream()
         thread(isDaemon = true, name = "adb-pump") {
             try {
-                src.bufferedReader().forEachLine { line ->
+                val r = src.bufferedReader()
+                while (true) {
+                    val line = r.readLine() ?: break
                     if (line.startsWith(RC_MARK)) {
+                        // The script has finished. Don't wait for adbd to close the stream: on some
+                        // Samsung firmwares that close arrives tens of seconds late.
                         code = line.removePrefix(RC_MARK).trim().toIntOrNull() ?: 0
-                    } else {
-                        pipeOut.write((line + "\n").toByteArray())
-                        pipeOut.flush()
+                        break
                     }
+                    pipeOut.write((line + "\n").toByteArray())
+                    pipeOut.flush()
                 }
             } catch (_: Exception) {
             } finally {
@@ -152,6 +156,7 @@ private class AdbProcess(private val stream: AdbStream) : Process() {
                     if (code == null) code = 0
                     lock.notifyAll()
                 }
+                runCatching { stream.close() }
             }
         }
     }
