@@ -78,4 +78,6 @@ dependencies {
     implementation("org.conscrypt:conscrypt-android:2.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for unit tests (the Android one is a stub there).
+    testImplementation("org.json:json:20240303")
 }

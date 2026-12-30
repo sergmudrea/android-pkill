@@ -27,7 +27,7 @@ object I18n {
     fun parse(text: String): Map<String, String> {
         val o = JSONObject(text)
         val m = HashMap<String, String>(o.length())
-        o.keys().forEach { k -> o.optString(k, null)?.let { m[k] = it } }
+        o.keys().forEach { k -> if (!o.isNull(k)) m[k] = o.optString(k) }
         return m
     }
 
