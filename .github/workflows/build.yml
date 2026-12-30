@@ -35,17 +35,30 @@ jobs:
       - name: Signing key
         env:
           KS_B64: ${{ secrets.PKILL_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.PKILL_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pkill.jks"
-            echo "PKILL_KEYSTORE=$RUNNER_TEMP/pkill.jks" >> "$GITHUB_ENV"
-          else
+          if [ -z "$KS_B64" ]; then
             echo "::warning::PKILL_KEYSTORE_B64 secret not set; APKs are signed with a throwaway key and will not update over each other"
+            exit 0
           fi
+          # Phones add spaces/line breaks when copying: keep only base64 characters.
+          clean=$(printf '%s' "$KS_B64" | tr -cd 'A-Za-z0-9+/=')
+          echo "key text: ${#clean} chars (expected about 3500)"
+          if ! printf '%s' "$clean" | base64 -d > "$RUNNER_TEMP/pkill.jks" 2>/dev/null; then
+            echo "::error::PKILL_KEYSTORE_B64 is damaged or cut off (${#clean} chars). Paste the long line again, whole."
+            exit 1
+          fi
+          pass=$(printf '%s' "$KS_PASS" | tr -d ' \r\n\t')
+          if ! keytool -list -keystore "$RUNNER_TEMP/pkill.jks" -storepass "$pass" >/dev/null 2>&1; then
+            echo "::error::Key does not open: PKILL_KEYSTORE_PASSWORD is wrong or PKILL_KEYSTORE_B64 is incomplete."
+            exit 1
+          fi
+          echo "PKILL_KEYSTORE=$RUNNER_TEMP/pkill.jks" >> "$GITHUB_ENV"
+          echo "::add-mask::$pass"
+          echo "PKILL_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+          echo "signing key OK"
 
       - name: Build APKs
-        env:
-          PKILL_KEYSTORE_PASSWORD: ${{ secrets.PKILL_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleDebug assembleRelease
 
       - name: Collect APKs and the boot module
