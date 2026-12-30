@@ -48,8 +48,22 @@ jobs:
           name: android-pkill
           path: dist/*
 
+      - name: Version
+        id: ver
+        run: echo "v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      # The release (and its tag) is created through the API on every main build,
+      # so the newest APK and boot module are always at Releases → latest.
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: android-pkill v${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            - `android-pkill.apk` — приложение (Android 6+, root или Shizuku)
+            - `android-pkill-magisk.zip` — модуль раннего старта для Magisk / KernelSU / APatch
+            - `android-pkill-debug.apk` — отладочная сборка
           files: dist/*
