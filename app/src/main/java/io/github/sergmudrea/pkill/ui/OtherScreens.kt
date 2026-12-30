@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 
 private enum class EvFilter(val ru: String, val tags: Set<String>?) {
     ALL("всё", null),
-    STARTS("запуски", setOf("am_proc_start", "native", "u_fgs_start", "u_fgs_stop")),
+    STARTS("запуски", setOf("am_proc_start", "native", "u_fgs_start", "u_fgs_stop", "sec_proc_start", "sec_adb")),
     DEATHS("смерти/краши", setOf("am_proc_died", "am_kill", "am_crash", "am_anr", "am_low_memory")),
     UI("экраны/уведомления", setOf(
         "am_on_resume_called", "wm_on_resume_called", "screen_toggled", "notification_enqueue",
@@ -185,7 +185,7 @@ fun RulesScreen(vm: MainViewModel) {
                     if (r.key.contains('.')) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(checked = r.harden, onCheckedChange = { vm.setHarden(r.key, it) })
-                            Text("  жёстко (appops: запрет фона)", style = MaterialTheme.typography.bodySmall)
+                            Text("  жёстко: без фона и автозапуска", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.weight(1f))
                             TextButton(onClick = { vm.setAppEnabled(r.key, true) }) { Text("pm enable") }
                         }
@@ -331,6 +331,9 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
         }
 
         Spacer(Modifier.size(16.dp))
+        DeviceOwnerSection(vm)
+
+        Spacer(Modifier.size(16.dp))
         Text("Как это работает", style = MaterialTheme.typography.titleMedium)
         Text(
             "• Список: ps + /proc + dumpsys activity lru. «Вскрыть» сравнивает три вида таблицы процессов " +
@@ -343,6 +346,80 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 "• Ограничение: запуск ловится в момент старта, а не до него. Предотвращать до старта может " +
                 "только модуль LSPosed (в планах).",
             style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+
+@Composable
+private fun DeviceOwnerSection(vm: MainViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var confirmSet by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Row(
+        Modifier.fillMaxWidth().clickable { expanded = !expanded },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Дополнительно: владелец устройства " + if (ui.owner) "✓" else "",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(if (expanded) "▲" else "▼")
+    }
+    if (!expanded) return
+    Text(
+        "Режим корпоративных приложений (MDM). Без root даёт системные журналы Android: каждый запуск " +
+            "процесса (с хешем APK), каждую команду adb, каждый DNS-запрос и каждое соединение всех приложений; " +
+            "а также полную приостановку приложения — его нельзя запустить вообще.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (ui.owner) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = ui.ownerLogging, onCheckedChange = { vm.setOwnerLogging(it) })
+            Text("  Системные журналы: процессы и сеть", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            "Android отдаёт журналы пачками (сеть — по мере накопления, процессы — примерно раз в пару часов " +
+                "или при заполнении буфера), они появятся во вкладке «Журнал».",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        TextButton(onClick = { confirmClear = true }) { Text("Снять «владельца устройства»") }
+    } else {
+        Text(
+            "Как включить: нужен доступ adb (встроенный adb, Shizuku или root). Android разрешает назначить " +
+                "владельца, только когда на телефоне нет ни одного аккаунта: в Настройки → Учётные записи временно " +
+                "удали Google, Samsung и остальные, нажми «Назначить», потом добавь аккаунты обратно.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedButton(onClick = { confirmSet = true }) { Text("Назначить владельцем устройства") }
+    }
+
+    if (confirmSet) {
+        AlertDialog(
+            onDismissRequest = { confirmSet = false },
+            title = { Text("Назначить android-pkill владельцем устройства?") },
+            text = {
+                Text(
+                    "• Сначала удали все аккаунты (Google, Samsung и др.), иначе Android откажет.\n" +
+                        "• Снять режим можно здесь же кнопкой «Снять» или сбросом к заводским настройкам.\n" +
+                        "• Пока режим включён, android-pkill нельзя удалить обычным способом — сначала «Снять».\n" +
+                        "• Knox не срабатывает, гарантия и Samsung Pay не затрагиваются.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmSet = false; vm.becomeOwner() }) { Text("Назначить") } },
+            dismissButton = { TextButton(onClick = { confirmSet = false }) { Text("Отмена") } },
+        )
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Снять «владельца устройства»?") },
+            text = { Text("Системные журналы выключатся, приостановленные приложения снова станут доступны. Вернуть режим можно только снова без аккаунтов.") },
+            confirmButton = { TextButton(onClick = { confirmClear = false; vm.releaseOwner() }) { Text("Снять") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } },
         )
     }
 }

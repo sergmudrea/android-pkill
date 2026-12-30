@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.sergmudrea.pkill"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         // Conscrypt (TLS for adb pairing) ships native code: keep only real phone ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

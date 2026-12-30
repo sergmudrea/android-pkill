@@ -48,6 +48,8 @@ data class UiState(
     val textDialog: Pair<String, String>? = null,
     val capturing: Boolean = false,
     val usageAccess: Boolean = false,
+    val owner: Boolean = false,
+    val ownerLogging: Boolean = false,
     val apps: List<AppUsage> = emptyList(),
     val appsBusy: Boolean = false,
 )
@@ -77,7 +79,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun refreshOwner() {
+        val app = getApplication<Application>()
+        val owner = io.github.sergmudrea.pkill.admin.DeviceOwner.isOwner(app)
+        _ui.update { it.copy(owner = owner, ownerLogging = owner && io.github.sergmudrea.pkill.admin.DeviceOwner.loggingOn(app)) }
+    }
+
+    fun becomeOwner() = viewModelScope.launch {
+        if (ShellManager.backend.value == null) {
+            toast("Нужен доступ adb: встроенный adb, Shizuku или root")
+            return@launch
+        }
+        val app = getApplication<Application>()
+        val r = io.github.sergmudrea.pkill.admin.DeviceOwner.becomeOwner(app)
+        refreshOwner()
+        if (_ui.value.owner) {
+            io.github.sergmudrea.pkill.admin.DeviceOwner.setLogging(app, true)
+            refreshOwner()
+            toast("android-pkill — владелец устройства. Системные журналы включены. Можно вернуть аккаунты.")
+        } else {
+            val msg = r.out.ifBlank { r.err }.trim()
+            _ui.update {
+                it.copy(
+                    textDialog = "Не получилось назначить" to (
+                        msg + "\n\nЕсли написано про accounts — удали все аккаунты в Настройки → Учётные записи " +
+                            "и попробуй снова. Если «already has a device owner» — на телефоне уже есть корпоративное управление."
+                        ),
+                )
+            }
+        }
+    }
+
+    fun releaseOwner() {
+        val ok = io.github.sergmudrea.pkill.admin.DeviceOwner.release(getApplication())
+        refreshOwner()
+        toast(if (ok) "Режим владельца снят" else "Не удалось снять режим")
+    }
+
+    fun setOwnerLogging(on: Boolean) {
+        io.github.sergmudrea.pkill.admin.DeviceOwner.setLogging(getApplication(), on)
+        refreshOwner()
+    }
+
+    fun suspendApp(pkg: String, on: Boolean) {
+        val ok = io.github.sergmudrea.pkill.admin.DeviceOwner.suspend(getApplication(), pkg, on)
+        toast(if (!ok) "Не удалось (системные приложения приостановить нельзя)" else if (on) "$pkg приостановлено: запустить нельзя" else "$pkg снова доступно")
+    }
+
+    fun isSuspended(pkg: String) = io.github.sergmudrea.pkill.admin.DeviceOwner.isSuspended(getApplication(), pkg)
+
     fun onResume() {
+        refreshOwner()
         val access = NoRoot.hasUsageAccess(getApplication())
         val changed = access != _ui.value.usageAccess
         _ui.update { it.copy(usageAccess = access) }

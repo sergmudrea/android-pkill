@@ -32,6 +32,7 @@ object Graph {
         events = EventLog(File(store.filesDir, "events.tsv"))
         Notifications.createChannels(app)
         io.github.sergmudrea.pkill.shell.AdbBackend.init(app)
+        io.github.sergmudrea.pkill.monitor.Enforcer.init(app)
         ready = true
     }
 

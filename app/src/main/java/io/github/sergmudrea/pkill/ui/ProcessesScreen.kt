@@ -312,6 +312,12 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
                     Button(onClick = { vm.forceStop(pkg); onDismiss() }) { Text("Force-stop") }
                     TextButton(onClick = { confirmDisable = true }) { Text("Отключить приложение") }
                 }
+                if (ui.owner) {
+                    var susp by remember(pkg) { mutableStateOf(vm.isSuspended(pkg)) }
+                    OutlinedButton(onClick = { vm.suspendApp(pkg, !susp); susp = vm.isSuspended(pkg) }) {
+                        Text(if (susp) "Вернуть приложение" else "Приостановить совсем (владелец устройства)")
+                    }
+                }
             }
 
             Spacer(Modifier.size(12.dp))
@@ -321,7 +327,7 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = rule.harden, onCheckedChange = { vm.setHarden(rule.key, it) })
                     Text(
-                        "  Жёстко: при запрете ещё и запретить фоновую работу (appops)",
+                        "  Жёстко: запрет фона и автозапуска (appops + «глубокий сон»; с root — ещё и приёмники загрузки)",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

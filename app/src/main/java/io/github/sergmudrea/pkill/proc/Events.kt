@@ -108,6 +108,9 @@ object EventParser {
         "u_unlock" -> "разблокировка"
         "u_shutdown" -> "выключение"
         "u_boot" -> "включение телефона"
+        "sec_proc_start" -> "запуск процесса (журнал Android)"
+        "sec_adb" -> "команда adb"
+        "sec_media" -> "носитель"
         "native" -> "нативный"
         else -> type
     }

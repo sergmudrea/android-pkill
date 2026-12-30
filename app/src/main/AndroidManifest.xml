@@ -59,6 +59,23 @@
             </intent-filter>
         </service>
 
+        <!-- Optional "device owner" mode: system security + network journals, app suspension. -->
+        <receiver
+            android:name=".admin.PkillAdmin"
+            android:description="@string/admin_desc"
+            android:exported="true"
+            android:label="android-pkill"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.SECURITY_LOGS_AVAILABLE" />
+                <action android:name="android.app.action.NETWORK_LOGS_AVAILABLE" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".shell.AdbPairReceiver"
             android:exported="false" />

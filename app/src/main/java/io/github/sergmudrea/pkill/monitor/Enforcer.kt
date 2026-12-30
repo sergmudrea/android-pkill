@@ -3,6 +3,7 @@ package io.github.sergmudrea.pkill.monitor
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import io.github.sergmudrea.pkill.proc.Names
 import io.github.sergmudrea.pkill.shell.BackendType
@@ -36,13 +37,50 @@ object Enforcer {
         return last
     }
 
-    /** Deny/allow background execution via appops. Works with root and Shizuku. */
+    @Volatile private var appCtx: Context? = null
+    fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
+    }
+
+    /** Receivers through which the package starts itself (boot, package replaced, connectivity...). */
+    fun autostartReceivers(pkg: String): List<String> {
+        val pm = appCtx?.packageManager ?: return emptyList()
+        val actions = listOf(
+            Intent.ACTION_BOOT_COMPLETED, "android.intent.action.LOCKED_BOOT_COMPLETED",
+            "android.intent.action.QUICKBOOT_POWERON", Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.net.conn.CONNECTIVITY_CHANGE", Intent.ACTION_USER_PRESENT,
+        )
+        val flags = PackageManager.GET_DISABLED_COMPONENTS
+        return actions.flatMap { a ->
+            runCatching { pm.queryBroadcastReceivers(Intent(a).setPackage(pkg), flags) }.getOrDefault(emptyList())
+                .map { it.activityInfo.packageName + "/" + it.activityInfo.name }
+        }.distinct().filter { it.startsWith("$pkg/") }
+    }
+
+    /**
+     * Stops an app from running in the background and starting itself — the same mechanisms Android
+     * and Samsung's "deep sleeping apps" use:
+     *  - appops RUN_ANY_IN_BACKGROUND / RUN_IN_BACKGROUND = ignore (no background services/jobs/alarms);
+     *  - standby bucket "restricted" (Android 11+; "rare" before);
+     *  - with root also disables its autostart receivers (boot, connectivity, ...).
+     * All reversible with on = false.
+     */
     suspend fun harden(pkg: String, on: Boolean): ShellResult {
         if (!Names.safe(pkg) || !pkg.contains('.')) return bad(pkg)
         val mode = if (on) "ignore" else "allow"
-        return ShellManager.exec(
-            "cmd appops set $pkg RUN_ANY_IN_BACKGROUND $mode\ncmd appops set $pkg RUN_IN_BACKGROUND $mode",
-        )
+        val bucket = if (on) (if (Build.VERSION.SDK_INT >= 30) "restricted" else "rare") else "active"
+        val sb = StringBuilder()
+        sb.append("cmd appops set $pkg RUN_ANY_IN_BACKGROUND $mode\n")
+        sb.append("cmd appops set $pkg RUN_IN_BACKGROUND $mode\n")
+        sb.append("am set-standby-bucket $pkg $bucket 2>/dev/null\n")
+        if (ShellManager.type == BackendType.ROOT) {
+            for (c in autostartReceivers(pkg)) {
+                // component names may contain '$' (inner classes): quote them for the shell
+                if (c.any { it == '\'' || it == ';' || it == ' ' || it == '`' }) continue
+                sb.append("pm ${if (on) "disable" else "enable"} '$c' >/dev/null 2>&1\n")
+            }
+        }
+        return ShellManager.exec(sb.toString())
     }
 
     /**

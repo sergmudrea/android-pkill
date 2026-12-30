@@ -129,6 +129,12 @@ fun AppsPanel(vm: MainViewModel, actions: UiActions) {
                         OutlinedButton(onClick = { actions.pcapdroid(a.pkg) }) { Text("Пакеты") }
                         OutlinedButton(onClick = { actions.openAppSettings(a.pkg) }) { Text("Остановить…") }
                     }
+                    if (ui.owner) {
+                        var susp by remember(a.pkg) { mutableStateOf(vm.isSuspended(a.pkg)) }
+                        OutlinedButton(onClick = { vm.suspendApp(a.pkg, !susp); susp = vm.isSuspended(a.pkg) }) {
+                            Text(if (susp) "Вернуть приложение" else "Приостановить совсем")
+                        }
+                    }
                     Text(
                         "«Пакеты» — полный захват трафика этого приложения через PCAPdroid. " +
                             "«Остановить…» открывает системную карточку, там кнопка «Остановить».",
