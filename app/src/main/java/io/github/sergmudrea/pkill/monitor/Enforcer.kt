@@ -53,12 +53,8 @@ object Enforcer {
         if (ShellManager.type != BackendType.ROOT) return ShellResult(-1, "", "нужен root")
         val safe = keys.filter { Names.safe(it) }.sorted()
         return ShellManager.exec(
-            "mkdir -p /data/adb/pkill && cat > /data/adb/pkill/deny.list <<'PKILL_EOF'
-" +
-                safe.joinToString("
-") + "
-PKILL_EOF
-chmod 600 /data/adb/pkill/deny.list",
+            "mkdir -p /data/adb/pkill && cat > /data/adb/pkill/deny.list <<'PKILL_EOF'\n" +
+                safe.joinToString("\n") + "\nPKILL_EOF\nchmod 600 /data/adb/pkill/deny.list",
         )
     }
 
