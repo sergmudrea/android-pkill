@@ -414,7 +414,7 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
                     )
                 }
                 p.pkg?.let { pkg ->
-                    OutlinedButton(onClick = { actions.pcapdroid(pkg) }) { Text("Все пакеты приложения (PCAPdroid, без root)") }
+                    OutlinedButton(onClick = { actions.pcapdroid(pkg) }) { Text("Ловить пакеты этого приложения (без root)") }
                 }
             }
 

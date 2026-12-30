@@ -324,6 +324,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return v.takeIf { it.isNotBlank() && it != pkg }
     }
 
+    private var launchables: List<Pair<String, String>>? = null
+
+    /** Installed apps with an icon: (package, name), sorted by name. */
+    fun launchableApps(): List<Pair<String, String>> = launchables ?: run {
+        val pm = getApplication<Application>().packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        runCatching { pm.queryIntentActivities(i, 0) }.getOrDefault(emptyList())
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+            .also { launchables = it }
+    }
+
     fun actionLogText(): String = io.github.sergmudrea.pkill.ActionLog.text()
 
     fun showActionLog() {

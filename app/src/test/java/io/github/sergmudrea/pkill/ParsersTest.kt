@@ -1,6 +1,8 @@
 package io.github.sergmudrea.pkill
 
 import io.github.sergmudrea.pkill.net.DnsPacket
+import io.github.sergmudrea.pkill.net.capture.Sniff
+import io.github.sergmudrea.pkill.net.capture.Tcp
 import io.github.sergmudrea.pkill.net.Ip4
 import io.github.sergmudrea.pkill.proc.EventParser
 import io.github.sergmudrea.pkill.proc.Flag
@@ -346,4 +348,47 @@ class ParsersTest {
         assertEquals(5, u.payloadLen)
         assertEquals(3, p[u.payloadOff + 2].toInt())
     }
+
+    @Test
+    fun tcpRoundTrip() {
+        val data = "hello".toByteArray()
+        val p = Tcp.build(
+            byteArrayOf(10, 0, 0, 2), byteArrayOf(93.toByte(), 184.toByte(), 216.toByte(), 34),
+            40000, 443, 0xfffffff0L, 12345L, Tcp.PSH or Tcp.ACK, 65535, data, 0, data.size, mss = 1360,
+        )
+        assertEquals(0, Ip4.checksum(p, 0, 20))
+        // TCP checksum over pseudo header must verify to zero
+        val tcpLen = p.size - 20
+        val ps = ByteArray(12 + tcpLen)
+        System.arraycopy(p, 12, ps, 0, 8); ps[9] = 6; ps[10] = (tcpLen shr 8).toByte(); ps[11] = tcpLen.toByte()
+        System.arraycopy(p, 20, ps, 12, tcpLen)
+        assertEquals(0, Ip4.checksum(ps, 0, ps.size))
+        val t = Tcp.parse(p, p.size)!!
+        assertEquals(40000, t.sport)
+        assertEquals(443, t.dport)
+        assertEquals(0xfffffff0L, t.seq)
+        assertEquals(12345L, t.ack)
+        assertEquals(1360, t.mss)
+        assertTrue(t.has(Tcp.PSH) && t.has(Tcp.ACK))
+        assertEquals("hello", String(p, t.payOff, t.payLen))
+    }
+
+    @Test
+    fun tlsSniAndHttpHost() {
+        // minimal ClientHello with only the server_name extension for "example.com"
+        val name = "example.com".toByteArray()
+        val sniExt = byteArrayOf(0, 0) + be16(name.size + 5) + be16(name.size + 3) + byteArrayOf(0) + be16(name.size) + name
+        val body = byteArrayOf(3, 3) + ByteArray(32) + byteArrayOf(0) + be16(2) + byteArrayOf(0x13, 0x01) +
+            byteArrayOf(1, 0) + be16(sniExt.size) + sniExt
+        val hs = byteArrayOf(1) + byteArrayOf(0) + be16(body.size) + body
+        val rec = byteArrayOf(0x16, 3, 1) + be16(hs.size) + hs
+        assertEquals("example.com", Sniff.tlsSni(rec, 0, rec.size))
+        assertNull(Sniff.tlsSni(ByteArray(60), 0, 60))
+
+        val http = "GET /a HTTP/1.1\r\nHost: api.test.org:8080\r\nUser-Agent: x\r\n\r\n".toByteArray()
+        assertEquals("api.test.org", Sniff.httpHost(http, 0, http.size))
+        assertTrue(Sniff.hexDump(byteArrayOf(0x41, 0x42)).contains("41 42"))
+    }
+
+    private fun be16(v: Int) = byteArrayOf((v shr 8).toByte(), v.toByte())
 }

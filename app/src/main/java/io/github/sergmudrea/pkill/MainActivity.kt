@@ -35,9 +35,6 @@ class MainActivity : ComponentActivity() {
         if (it.resultCode == RESULT_OK) launchDnsVpn() else vm.toast("VPN не разрешён — DNS-журнал не запущен")
     }
 
-    private val pcapdroidResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        vm.toast(if (it.resultCode == RESULT_OK) "PCAPdroid: захват запущен — смотри соединения в PCAPdroid" else "PCAPdroid: захват не запущен")
-    }
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) writeText(uri, io.github.sergmudrea.pkill.maint.Maintenance.backup(), "Копия сохранена")
@@ -107,7 +104,9 @@ class MainActivity : ComponentActivity() {
             openUsageAccess = ::openUsageAccess,
             startDnsVpn = ::startDnsVpn,
             stopDnsVpn = ::stopDnsVpn,
-            pcapdroid = ::pcapdroid,
+            pcapdroid = ::startCapture,
+            stopCapture = ::stopCapture,
+            saveCapture = { savePcap.launch("android-pkill-${System.currentTimeMillis() / 1000}.pcap") },
             openAppSettings = ::openAppSettings,
             startAdbPairing = ::startAdbPairing,
             requestNotifications = ::requestNotifications,
@@ -172,35 +171,45 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
     }
 
-    /** PCAPdroid's control API: the user confirms in PCAPdroid that android-pkill may start a capture. */
-    private fun pcapdroid(pkg: String?) {
-        if (DnsVpnService.running.value) {
-            vm.toast("Сначала выключи DNS-журнал: одновременно может работать только один VPN")
-            return
-        }
-        val i = Intent(Intent.ACTION_VIEW)
-            .setClassName(PCAPDROID, "$PCAPDROID.activities.CaptureCtrl")
-            .putExtra("action", "start")
-        if (pkg != null) i.putExtra("app_filter", pkg)
-        try {
-            pcapdroidResult.launch(i)
-        } catch (_: ActivityNotFoundException) {
-            io.github.sergmudrea.pkill.ActionLog.add("UI", "PCAPdroid не установлен — показано объяснение")
-            vm.explain(
-                "Захват пакетов без root",
-                "Чтобы увидеть сами пакеты приложения (что и куда отправляется) без root, android-pkill использует " +
-                    "отдельную бесплатную программу PCAPdroid — она перехватывает трафик через локальный VPN и умеет " +
-                    "сохранять его в файл для Wireshark.\n\nОна НЕ обязательна: трафик по приложениям и DNS (какие сайты) " +
-                    "android-pkill показывает сам во вкладке «Сеть». Если пакеты нужны — найди «PCAPdroid» в Google Play " +
-                    "или F-Droid, установи и нажми «Пакеты» ещё раз.",
-            )
-        }
+    private var pendingCapture: String? = null
+
+    private val captureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) launchCapture(pendingCapture) else vm.toast("VPN не разрешён — захват не начат")
     }
 
-    private fun startAdbPairing() {
-        io.github.sergmudrea.pkill.shell.AdbPairing.start(this)
-        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-            .onFailure { vm.toast("Включи Параметры разработчика: 7 раз нажми «Номер сборки»") }
+    /** Own sniffer: local VPN capture; [pkg] = only this app, null = all apps. */
+    private fun startCapture(pkg: String?) {
+        if (DnsVpnService.running.value) {
+            startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
+            vm.toast("DNS-журнал выключен на время захвата (одновременно работает только один VPN)")
+        }
+        pendingCapture = pkg
+        val consent = VpnService.prepare(this)
+        if (consent != null) captureConsent.launch(consent) else launchCapture(pkg)
+    }
+
+    private fun launchCapture(pkg: String?) {
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "старт захвата: ${pkg ?: "все приложения"}")
+        val i = Intent(this, io.github.sergmudrea.pkill.net.capture.CaptureVpnService::class.java)
+        if (pkg != null) i.putExtra(io.github.sergmudrea.pkill.net.capture.CaptureVpnService.EXTRA_APP, pkg)
+        startService(i)
+        vm.toast("Захват идёт: Сеть → пакеты. Остановить — там же или в уведомлении")
+    }
+
+    private fun stopCapture() {
+        startService(
+            Intent(this, io.github.sergmudrea.pkill.net.capture.CaptureVpnService::class.java)
+                .setAction(io.github.sergmudrea.pkill.net.capture.CaptureVpnService.ACTION_STOP),
+        )
+    }
+
+    private val savePcap = registerForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.tcpdump.pcap")) { uri ->
+        val src = io.github.sergmudrea.pkill.net.capture.CaptureStore.pcapFile
+        if (uri == null || src == null) return@registerForActivityResult
+        io.github.sergmudrea.pkill.net.capture.CaptureStore.flush()
+        runCatching {
+            contentResolver.openOutputStream(uri)!!.use { o -> src.inputStream().use { it.copyTo(o) } }
+        }.onSuccess { vm.toast("pcap сохранён — открой в Wireshark") }.onFailure { vm.toast("Не удалось сохранить: ${it.message}") }
     }
 
     private fun openAppSettings(pkg: String) {
@@ -216,6 +225,5 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val REQ_SHIZUKU = 1001
-        const val PCAPDROID = "com.emanuelef.remote_capture"
     }
 }

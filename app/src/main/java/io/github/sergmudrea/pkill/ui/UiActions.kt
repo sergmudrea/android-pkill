@@ -6,8 +6,11 @@ class UiActions(
     val openUsageAccess: () -> Unit,
     val startDnsVpn: () -> Unit,
     val stopDnsVpn: () -> Unit,
-    /** Full packet capture without root via PCAPdroid; null = all apps. */
+    /** Start the built-in packet capture (own sniffer); null = all apps. */
     val pcapdroid: (String?) -> Unit,
+    val stopCapture: () -> Unit,
+    /** Save the capture as .pcap (opens in Wireshark). */
+    val saveCapture: () -> Unit,
     val openAppSettings: (String) -> Unit,
     /** Built-in adb: start pairing and open Developer options. */
     val startAdbPairing: () -> Unit,

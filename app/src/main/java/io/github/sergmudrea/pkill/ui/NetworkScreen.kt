@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
-private enum class NetMode(val ru: String) { CONNS("соединения"), TRAFFIC("трафик"), DNS("DNS") }
+private enum class NetMode(val ru: String) { CONNS("соединения"), PACKETS("пакеты"), TRAFFIC("трафик"), DNS("DNS") }
 
 private enum class NetFilter(val ru: String) { REMOTE("внешние"), LISTEN("слушают порт"), ALL("все") }
 
@@ -63,17 +63,18 @@ fun NetworkScreen(vm: MainViewModel, actions: UiActions) {
         when (mode) {
             NetMode.CONNS -> if (backend == null) {
                 Text(
-                    "Список соединений по процессам — с root или Shizuku. Без них: вкладки «трафик» и «DNS» " +
-                        "или полный захват через PCAPdroid.",
+                    "Список соединений по процессам — с root или встроенным adb. Без них: «пакеты» (свой сниффер), " +
+                        "«трафик» и «DNS».",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp),
                 )
-                OutlinedButton(onClick = { actions.pcapdroid(null) }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                    Text("Захват всех пакетов (PCAPdroid)")
+                OutlinedButton(onClick = { mode = NetMode.PACKETS }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("Открыть сниффер пакетов")
                 }
             } else {
                 ConnectionsPanel(vm)
             }
+            NetMode.PACKETS -> CapturePanel(vm, actions)
             NetMode.TRAFFIC -> TrafficPanel(vm, actions)
             NetMode.DNS -> DnsPanel(vm, actions)
         }

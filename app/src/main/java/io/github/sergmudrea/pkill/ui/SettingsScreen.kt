@@ -202,7 +202,7 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
             }
             SliderRow("Как часто проверять соединения для журнала", s.netLogSec, 5..300, "с") { v -> vm.updateSettings { it.copy(netLogSec = v) } }
             SliderRow("Обновление вкладки «Сеть»", s.netRefreshSec, 1..30, "с") { v -> vm.updateSettings { it.copy(netRefreshSec = v) } }
-            Text("Полный захват пакетов без root — через бесплатный PCAPdroid (кнопка «Пакеты» у приложения).", style = MaterialTheme.typography.bodySmall)
+            Text("Захват пакетов без root — свой сниффер: Сеть → «пакеты». Сохраняет .pcap для Wireshark.", style = MaterialTheme.typography.bodySmall)
         }
 
         // ---------------------------------------------------------------- 5. Journal
