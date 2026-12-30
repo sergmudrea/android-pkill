@@ -56,6 +56,12 @@ import io.github.sergmudrea.pkill.proc.Explanation
 import io.github.sergmudrea.pkill.proc.ProcInfo
 import io.github.sergmudrea.pkill.proc.ProcKind
 import io.github.sergmudrea.pkill.proc.fmtBytes
+import io.github.sergmudrea.pkill.proc.Grouping
+import io.github.sergmudrea.pkill.proc.ProcGroup
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateMapOf
 import io.github.sergmudrea.pkill.rules.Policy
 import io.github.sergmudrea.pkill.rules.Rule
 
@@ -92,8 +98,14 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             )
+            if (ui.usageAccess) {
+                OutlinedButton(onClick = { vm.prepareClean() }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("🧹 Очистить память")
+                }
+            }
             AppsPanel(vm, actions)
         }
+        ui.cleanPlan?.let { plan -> CleanDialog(vm, plan) }
         return
     }
     var query by rememberSaveable { mutableStateOf("") }
@@ -145,9 +157,15 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text("Обновить") }
-            Button(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text("Вскрыть (глубоко)") }
-            if (ui.deep) Text("скрытых: ${ui.hiddenCount}", style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text("Вскрыть") }
+            Button(onClick = { vm.prepareClean() }, enabled = !ui.scanning && !ui.cleaning) { Text("🧹 Очистить память") }
         }
+        if (ui.deep) Text(
+            "Глубокое сканирование: скрытых ${ui.hiddenCount}",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        if (ui.cleaning) LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -166,14 +184,87 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
                 modifier = Modifier.padding(12.dp),
             )
         }
+        val groups = remember(shown, settings.groupProcs, ui.events) {
+            if (!settings.groupProcs) emptyList()
+            else shown.groupBy { Grouping.group(it, ui.events[it.pid]) }.toList().sortedBy { it.first.ordinal }
+        }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.pid }) { p ->
-                ProcRow(p, rules[p.name] ?: rules[p.ruleKey]) { selected = p }
+            if (!settings.groupProcs) {
+                items(shown, key = { it.pid }) { p ->
+                    ProcRow(p, rules[p.name] ?: rules[p.ruleKey]) { selected = p }
+                }
+            } else {
+                groups.forEach { (g, list) ->
+                    val collapsed = g.name in settings.collapsedGroups
+                    item(key = "g_" + g.name) {
+                        GroupHeader(g, list.size, list.sumOf { it.rssKb }, collapsed) { vm.toggleGroup(g.name) }
+                    }
+                    if (!collapsed) {
+                        items(list, key = { it.pid }) { p ->
+                            ProcRow(p, rules[p.name] ?: rules[p.ruleKey]) { selected = p }
+                        }
+                    }
+                }
             }
         }
     }
 
+    ui.cleanPlan?.let { plan -> CleanDialog(vm, plan) }
+
     selected?.let { p -> ProcessSheet(vm, actions, p, rules[p.ruleKey]) { selected = null } }
+}
+
+@Composable
+private fun GroupHeader(g: ProcGroup, count: Int, memKb: Long, collapsed: Boolean, onToggle: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${if (collapsed) "▶" else "▼"}  ${g.ru} · $count · ${fmtBytes(memKb * 1024)}", style = MaterialTheme.typography.titleSmall)
+                Text(g.hint, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
+    val picked = remember(plan) { mutableStateMapOf<String, Boolean>().apply { plan.forEach { put(it.pkg, true) } } }
+    val total = plan.filter { picked[it.pkg] == true }.sumOf { it.memKb }
+    AlertDialog(
+        onDismissRequest = { vm.cancelClean() },
+        title = { Text("Очистить память") },
+        text = {
+            Column {
+                Text(
+                    "Закрою ${picked.count { it.value }} из ${plan.size} приложений" +
+                        (if (total > 0) ", освободится ≈ ${fmtBytes(total * 1024)}" else "") +
+                        ". Основные для телефона и список «не трогать» остаются. Сними галочку, если что-то закрывать не надо; 📌 — не трогать никогда.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.size(6.dp))
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(plan, key = { it.pkg }) { t ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = picked[t.pkg] == true, onCheckedChange = { picked[t.pkg] = it })
+                            Column(Modifier.weight(1f)) {
+                                Text(t.label, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    t.pkg + if (t.memKb > 0) " · ${fmtBytes(t.memKb * 1024)}" else "",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            TextButton(onClick = { vm.keepForever(t.pkg); picked.remove(t.pkg) }) { Text("📌") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.clean(picked.filterValues { it }.keys.toList()) }) { Text("Очистить") }
+        },
+        dismissButton = { TextButton(onClick = { vm.cancelClean() }) { Text("Отмена") } },
+    )
 }
 
 @Composable

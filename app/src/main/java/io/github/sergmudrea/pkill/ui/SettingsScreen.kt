@@ -239,6 +239,50 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 s.defaultSort,
             ) { v -> vm.updateSettings { it.copy(defaultSort = v) } }
             SwitchRow("Показывать потоки ядра", "kworker и т.п. — обычно не нужны", s.showKernel) { v -> vm.updateSettings { it.copy(showKernel = v) } }
+            SwitchRow(
+                "Группировать",
+                "Основные для телефона отдельно, остальные — по тому, как запустились. Группу можно свернуть нажатием.",
+                s.groupProcs,
+            ) { v -> vm.updateSettings { it.copy(groupProcs = v) } }
+            TextButton(onClick = { vm.updateSettings { it.copy(collapsedGroups = emptySet()) } }) { Text("Развернуть все группы") }
+        }
+
+        // ---------------------------------------------------------------- 6b. Clean memory
+        Section("Очистка памяти", "кнопка 🧹 на вкладке «Процессы»; не трогать: ${s.cleanKeep.size} своих") {
+            Text(
+                "Закрывает все приложения, кроме основных для телефона (связь, экран, клавиатура, сервисы Google/Samsung, " +
+                    "звонилка, SMS) и тех, что ты добавишь сюда.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            SwitchRow("Не трогать то, что играет/ведёт/звонит", "приложения с активной фоновой службой: музыка, навигация, звонки", s.cleanKeepFgs) { v ->
+                vm.updateSettings { it.copy(cleanKeepFgs = v) }
+            }
+            SwitchRow("Не трогать приложения с правилом «запускать автоматом»", null, s.cleanKeepAllowRules) { v ->
+                vm.updateSettings { it.copy(cleanKeepAllowRules = v) }
+            }
+            SwitchRow("Потом сбросить кэш фоновых процессов", "am kill-all: система выгрузит всё, что не нужно прямо сейчас", s.cleanKillAll) { v ->
+                vm.updateSettings { it.copy(cleanKillAll = v) }
+            }
+            Text("Не трогать никогда:", style = MaterialTheme.typography.bodyLarge)
+            var newKeep by rememberSaveable { mutableStateOf("") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = newKeep, onValueChange = { newKeep = it.trim() },
+                    label = { Text("пакет, например org.telegram.messenger") },
+                    singleLine = true, modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = { if (newKeep.contains('.')) vm.updateSettings { it.copy(cleanKeep = it.cleanKeep + newKeep) }; newKeep = "" },
+                    enabled = newKeep.contains('.'),
+                ) { Text("Добавить") }
+            }
+            if (s.cleanKeep.isEmpty()) Text("пока пусто — добавляй здесь или кнопкой 📌 в окне очистки", style = MaterialTheme.typography.bodySmall)
+            s.cleanKeep.sorted().forEach { k ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(k, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { vm.removeKeep(k) }) { Text("убрать") }
+                }
+            }
         }
 
         // ---------------------------------------------------------------- 7. Look

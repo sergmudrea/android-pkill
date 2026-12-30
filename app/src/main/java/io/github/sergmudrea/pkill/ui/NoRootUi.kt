@@ -64,6 +64,17 @@ fun UsageAccessCard(actions: UiActions) {
                 "В открывшемся списке найди android-pkill и включи переключатель, потом вернись назад.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Spacer(Modifier.size(6.dp))
+            Text(
+                "Переключатель серый и пишет «Контролируется настройками с ограниченным доступом»? Это защита Android " +
+                    "для программ не из Google Play. Нажми «Закрыть», затем: Настройки → Приложения → android-pkill → ⋮ " +
+                    "(справа вверху) → «Разрешить ограниченные настройки» → подтверди. Пункта нет — выключи Samsung " +
+                    "«Автоблокировщик» (Безопасность и конфиденциальность). Проще всего: настрой встроенный adb — " +
+                    "программа выдаст себе этот доступ сама.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { actions.openAppSettings("io.github.sergmudrea.pkill") }) { Text("Открыть настройки android-pkill") }
         }
     }
 }

@@ -180,6 +180,18 @@ data class SettingsState(
     val defaultSort: String = "RISK",
     val showKernel: Boolean = true,
     val sweepSec: Int = 10,
+    /** Show processes in groups (essential / opened / services / by event ...) instead of a flat list. */
+    val groupProcs: Boolean = true,
+    val collapsedGroups: Set<String> = setOf("KERNEL", "NATIVE", "ESSENTIAL"),
+    // --- "Clean memory"
+    /** Extra packages never closed by "Очистить память". */
+    val cleanKeep: Set<String> = emptySet(),
+    /** Apps with the rule "запускать автоматом" are kept too. */
+    val cleanKeepAllowRules: Boolean = true,
+    /** Keep apps running a foreground service right now (music, navigation, calls). */
+    val cleanKeepFgs: Boolean = true,
+    /** Afterwards also ask Android to drop all cached background processes (am kill-all). */
+    val cleanKillAll: Boolean = true,
     // --- look
     /** 0 = as system, 1 = light, 2 = dark */
     val theme: Int = 0,
@@ -246,6 +258,12 @@ class Settings(ctx: Context) {
             .put("defaultSort", s.defaultSort)
             .put("showKernel", s.showKernel)
             .put("sweepSec", s.sweepSec)
+            .put("groupProcs", s.groupProcs)
+            .put("collapsedGroups", JSONArray(s.collapsedGroups.toList()))
+            .put("cleanKeep", JSONArray(s.cleanKeep.toList()))
+            .put("cleanKeepAllowRules", s.cleanKeepAllowRules)
+            .put("cleanKeepFgs", s.cleanKeepFgs)
+            .put("cleanKillAll", s.cleanKillAll)
             .put("theme", s.theme)
             .put("dynamicColor", s.dynamicColor)
             .put("textScale", s.textScale.toDouble())
@@ -275,6 +293,12 @@ class Settings(ctx: Context) {
                 defaultSort = j.optString("defaultSort", d.defaultSort),
                 showKernel = j.optBoolean("showKernel", d.showKernel),
                 sweepSec = j.optInt("sweepSec", d.sweepSec).coerceIn(3, 300),
+                groupProcs = j.optBoolean("groupProcs", d.groupProcs),
+                collapsedGroups = arr("collapsedGroups")?.toSet() ?: d.collapsedGroups,
+                cleanKeep = arr("cleanKeep")?.toSet() ?: d.cleanKeep,
+                cleanKeepAllowRules = j.optBoolean("cleanKeepAllowRules", d.cleanKeepAllowRules),
+                cleanKeepFgs = j.optBoolean("cleanKeepFgs", d.cleanKeepFgs),
+                cleanKillAll = j.optBoolean("cleanKillAll", d.cleanKillAll),
                 theme = j.optInt("theme", d.theme).coerceIn(0, 2),
                 dynamicColor = j.optBoolean("dynamicColor", d.dynamicColor),
                 textScale = j.optDouble("textScale", d.textScale.toDouble()).toFloat().coerceIn(0.7f, 1.5f),

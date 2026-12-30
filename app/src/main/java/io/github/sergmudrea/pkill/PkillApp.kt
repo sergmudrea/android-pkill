@@ -36,7 +36,19 @@ object Graph {
         Notifications.createChannels(app)
         io.github.sergmudrea.pkill.shell.AdbBackend.init(app)
         io.github.sergmudrea.pkill.monitor.Enforcer.init(app)
+        io.github.sergmudrea.pkill.proc.Essentials.deviceExtras = deviceEssentials(app)
         ready = true
+    }
+
+    /** Home screen, keyboard, default dialer and SMS app of this particular phone. */
+    private fun deviceEssentials(app: Context): Set<String> {
+        val s = HashSet<String>()
+        runCatching { s += io.github.sergmudrea.pkill.monitor.Protected.compute(app) }
+        runCatching {
+            app.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage?.let { s += it }
+        }
+        runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(app)?.let { s += it } }
+        return s
     }
 
     private fun storeContext(app: Context): Context =

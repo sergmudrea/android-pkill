@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** One app that "Очистить память" would close. */
+data class CleanTarget(val pkg: String, val label: String, val memKb: Long, val procs: Int)
+
 data class UiState(
     val procs: List<ProcInfo> = emptyList(),
     val events: Map<Int, StartEvent> = emptyMap(),
@@ -52,6 +55,8 @@ data class UiState(
     val batteryOk: Boolean = false,
     val checks: List<io.github.sergmudrea.pkill.maint.Check> = emptyList(),
     val statusOpen: Boolean = false,
+    val cleanPlan: List<CleanTarget>? = null,
+    val cleaning: Boolean = false,
     val helpOpen: Boolean = false,
     val ownerLogging: Boolean = false,
     val apps: List<AppUsage> = emptyList(),
@@ -171,6 +176,82 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleLogCat(c: io.github.sergmudrea.pkill.rules.LogCat) = Graph.settings.update {
         it.copy(logCats = if (c in it.logCats) it.logCats - c else it.logCats + c)
+    }
+
+    fun toggleGroup(name: String) = Graph.settings.update {
+        it.copy(collapsedGroups = if (name in it.collapsedGroups) it.collapsedGroups - name else it.collapsedGroups + name)
+    }
+
+    fun keepForever(pkg: String) {
+        Graph.settings.update { it.copy(cleanKeep = it.cleanKeep + pkg) }
+        _ui.update { st -> st.copy(cleanPlan = st.cleanPlan?.filter { it.pkg != pkg }) }
+        toast("$pkg добавлено в «не трогать»")
+    }
+
+    fun removeKeep(pkg: String) = Graph.settings.update { it.copy(cleanKeep = it.cleanKeep - pkg) }
+
+    private fun labelOf(pkg: String): String = runCatching {
+        val pm = getApplication<Application>().packageManager
+        pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
+    }.getOrDefault(pkg)
+
+    /** What "Очистить память" would close: every user app except essentials and the keep-list. */
+    fun prepareClean() = viewModelScope.launch {
+        val s = settings.value
+        val self = getApplication<Application>().packageName
+        val rules = Graph.rules.rules.value
+        fun keep(pkg: String) = pkg == self || io.github.sergmudrea.pkill.proc.Essentials.isEssential(pkg) ||
+            pkg in s.cleanKeep || (s.cleanKeepAllowRules && rules[pkg]?.policy == Policy.ALLOW)
+
+        val plan: List<CleanTarget> = withContext(Dispatchers.Default) {
+            if (ShellManager.backend.value != null) {
+                if (_ui.value.procs.isEmpty()) scanner.scan(false).let { r -> _ui.update { it.copy(procs = r.procs, events = r.events) } }
+                _ui.value.procs.asSequence()
+                    .filter { it.kind == io.github.sergmudrea.pkill.proc.ProcKind.APP && it.uid % 100_000 >= 10_000 }
+                    .filter { !it.foreground }
+                    .filter { p -> !(s.cleanKeepFgs && p.amState?.let { "FGS" in it || "fgs" in it } == true) }
+                    .mapNotNull { p -> p.pkg?.let { it to p } }
+                    .filter { (pkg, _) -> !keep(pkg) && Names.safe(pkg) }
+                    .groupBy({ it.first }, { it.second })
+                    .map { (pkg, ps) -> CleanTarget(pkg, labelOf(pkg), ps.sumOf { it.rssKb }, ps.size) }
+                    .sortedByDescending { it.memKb }
+                    .toList()
+            } else {
+                // No access: apps used in the last 24 h (usage access), closed with the public API.
+                _ui.value.apps.filter { it.pkg.contains('.') && !it.pkg.contains(' ') && !keep(it.pkg) }
+                    .map { CleanTarget(it.pkg, it.label, 0, 0) }
+            }
+        }
+        if (plan.isEmpty()) toast("Нечего закрывать: работают только основные и те, что в «не трогать»")
+        _ui.update { it.copy(cleanPlan = plan.takeIf { p -> p.isNotEmpty() }) }
+    }
+
+    fun cancelClean() = _ui.update { it.copy(cleanPlan = null) }
+
+    fun clean(pkgs: List<String>) = viewModelScope.launch {
+        _ui.update { it.copy(cleanPlan = null, cleaning = true) }
+        val app = getApplication<Application>()
+        val before = _ui.value.procs.sumOf { it.rssKb }
+        if (ShellManager.backend.value != null) {
+            val script = buildString {
+                pkgs.filter { Names.safe(it) }.forEach { append("am force-stop $it\n") }
+                if (settings.value.cleanKillAll) append("am kill-all\n")
+            }
+            ShellManager.exec(script, 60_000)
+            kotlinx.coroutines.delay(1500)
+            val r = scanner.scan(false)
+            _ui.update { it.copy(procs = r.procs, events = r.events, net = r.net ?: it.net) }
+            val freed = (before - r.procs.sumOf { it.rssKb }).coerceAtLeast(0)
+            toast("Закрыто приложений: ${pkgs.size}. Освободилось ≈ ${io.github.sergmudrea.pkill.proc.fmtBytes(freed * 1024)}")
+        } else {
+            val am = app.getSystemService(android.app.ActivityManager::class.java)
+            pkgs.forEach { p -> runCatching { am.killBackgroundProcesses(p) } }
+            toast(
+                if (android.os.Build.VERSION.SDK_INT >= 34) "Без доступа Android 14+ не даёт закрывать чужие приложения — настрой встроенный adb"
+                else "Отправлено закрытие фоновых процессов: ${pkgs.size}",
+            )
+        }
+        _ui.update { it.copy(cleaning = false) }
     }
 
     fun dismissHint(id: String) = Graph.settings.update { it.copy(dismissedHints = it.dismissedHints + id) }
