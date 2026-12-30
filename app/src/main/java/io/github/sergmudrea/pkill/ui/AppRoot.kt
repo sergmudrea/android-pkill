@@ -88,9 +88,9 @@ private data class Tab(val title: String, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab(tr("app.001"), Icons.AutoMirrored.Filled.List),
+    Tab(tr("apps.tab"), Icons.Default.Lock),
     Tab(tr("app.002"), Icons.Default.Share),
     Tab(tr("app.003"), Icons.Default.Notifications),
-    Tab(tr("app.004"), Icons.Default.Lock),
     Tab(tr("app.005"), Icons.Default.Settings),
 )
 
@@ -183,17 +183,14 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                     TabHint(vm, "procs", tr("app.014"))
                     ProcessesScreen(vm, actions)
                 }
-                1 -> Column {
+                1 -> AppsScreen(vm, actions)
+                2 -> Column {
                     TabHint(vm, "net", tr("app.015"))
                     NetworkScreen(vm, actions)
                 }
-                2 -> Column {
+                3 -> Column {
                     TabHint(vm, "log", tr("app.016"))
                     EventsScreen(vm)
-                }
-                3 -> Column {
-                    TabHint(vm, "rules", tr("app.017"))
-                    RulesScreen(vm)
                 }
                 else -> SettingsScreen(vm, actions)
             }

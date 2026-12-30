@@ -334,7 +334,7 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
             ) { v -> vm.updateSettings { it.copy(textScale = v) } }
             ChoiceRow(
                 tr("settings.092"),
-                listOf(0 to tr("app.001"), 1 to tr("app.002"), 2 to tr("app.003"), 3 to tr("app.004"), 4 to tr("app.005")),
+                listOf(0 to tr("app.001"), 1 to tr("apps.tab"), 2 to tr("app.002"), 3 to tr("app.003"), 4 to tr("app.005")),
                 s.startTab,
             ) { v -> vm.updateSettings { it.copy(startTab = v) } }
             SwitchRow(tr("settings.093"), tr("settings.094"), s.hints) { v ->

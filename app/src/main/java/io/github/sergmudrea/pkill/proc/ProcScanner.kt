@@ -122,6 +122,7 @@ class ProcScanner(private val ctx: Context) {
         val pkg = p.pkg?.takeIf { Names.safe(it) }
 
         val sb = StringBuilder()
+        sb.append("echo @@ALIVE\n[ -d /proc/${p.pid} ] && { tr '\\0' ' ' < /proc/${p.pid}/cmdline 2>/dev/null; echo; echo PRESENT; }\n")
         sb.append("echo @@MEM\ngrep -E '^(Rss|Pss|Swap|SwapPss|Private_Dirty|Shared_Clean):' /proc/${p.pid}/smaps_rollup 2>/dev/null\n")
         if (p.isApp) sb.append("dumpsys meminfo ${p.pid} 2>/dev/null | grep -E 'TOTAL|Java Heap|Native Heap|Graphics' | head -n 6\n")
         sb.append("grep -E '^(VmRSS|VmSwap|VmPeak|Threads):' /proc/${p.pid}/status 2>/dev/null\n")
@@ -164,7 +165,29 @@ class ProcScanner(private val ctx: Context) {
             memory = s["MEM"].orEmpty().map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotBlank() }.distinct(),
             conns = conns,
             traffic = traffic,
+            alive = isSame(p, s["ALIVE"]),
         )
+    }
+
+    /**
+     * The row is from the last refresh: the process may have exited since, and its PID may already
+     * belong to a new process. Only a clear "gone" or a different command line counts as not alive.
+     */
+    private fun isSame(p: ProcInfo, lines: List<String>?): Boolean {
+        if (lines == null) return true // the check itself did not run
+        if (lines.none { it.trim() == "PRESENT" }) return false
+        if (p.kind == ProcKind.KERNEL) return true
+        val cmd = lines.firstOrNull { it.isNotBlank() && it.trim() != "PRESENT" }?.trim() ?: return true
+        val now = cmd.substringBefore(' ').substringAfterLast('/')
+        val was = p.name.substringAfterLast('/')
+        return now.startsWith(was.take(15)) || was.startsWith(now.take(15)) || cmd.startsWith(p.name)
+    }
+
+    /** True when [pid] still runs the same program as in the list ([name]). */
+    suspend fun stillRunning(pid: Int, name: String, kernel: Boolean): Boolean {
+        val r = ShellManager.exec("[ -d /proc/$pid ] && { tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null; echo; echo PRESENT; }", 10_000)
+        val fake = ProcInfo(pid, 0, 0, "", name, name, "", null, if (kernel) ProcKind.KERNEL else ProcKind.NATIVE, emptySet(), null)
+        return isSame(fake, r.out.lines())
     }
 
     /** Packet capture with tcpdump (root, tcpdump must be on the device). */

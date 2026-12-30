@@ -158,6 +158,15 @@ class MainActivity : ComponentActivity() {
             },
             importTranslation = { openTranslation.launch(arrayOf("application/json", "text/plain", "*/*")) },
             restartApp = { restart() },
+            openSettings = { action ->
+                runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+            },
+            uninstall = { pkg ->
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
             requestBluetooth = {
                 if (Build.VERSION.SDK_INT >= 31) btPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
             },

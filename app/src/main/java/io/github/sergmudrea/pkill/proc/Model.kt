@@ -74,6 +74,8 @@ data class Explanation(
     val memory: List<String> = emptyList(),
     val conns: List<Conn> = emptyList(),
     val traffic: Traffic? = null,
+    /** False when the process exited after the list was refreshed (or its PID now belongs to another one). */
+    val alive: Boolean = true,
 )
 
 data class Conn(

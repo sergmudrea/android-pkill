@@ -188,6 +188,8 @@ data class SettingsState(
     // --- "Clean memory"
     /** Extra packages never closed by "Очистить память". */
     val cleanKeep: Set<String> = emptySet(),
+    /** Apps seen coming straight back after being closed (Android restarts them). */
+    val respawners: Set<String> = emptySet(),
     /** Apps with the rule "запускать автоматом" are kept too. */
     val cleanKeepAllowRules: Boolean = true,
     /** Keep apps running a foreground service right now (music, navigation, calls). */
@@ -279,6 +281,7 @@ class Settings(ctx: Context) {
             .put("groupProcs", s.groupProcs)
             .put("collapsedGroups", JSONArray(s.collapsedGroups.toList()))
             .put("cleanKeep", JSONArray(s.cleanKeep.toList()))
+            .put("respawners", JSONArray(s.respawners.toList()))
             .put("cleanKeepAllowRules", s.cleanKeepAllowRules)
             .put("cleanKeepFgs", s.cleanKeepFgs)
             .put("cleanKillAll", s.cleanKillAll)
@@ -321,6 +324,7 @@ class Settings(ctx: Context) {
                 groupProcs = j.optBoolean("groupProcs", d.groupProcs),
                 collapsedGroups = arr("collapsedGroups")?.toSet() ?: d.collapsedGroups,
                 cleanKeep = arr("cleanKeep")?.toSet() ?: d.cleanKeep,
+                respawners = arr("respawners")?.toSet() ?: d.respawners,
                 cleanKeepAllowRules = j.optBoolean("cleanKeepAllowRules", d.cleanKeepAllowRules),
                 cleanKeepFgs = j.optBoolean("cleanKeepFgs", d.cleanKeepFgs),
                 cleanKillAll = j.optBoolean("cleanKillAll", d.cleanKillAll),

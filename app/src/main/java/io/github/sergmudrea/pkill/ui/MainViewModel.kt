@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** One app that "Очистить память" would close. */
-data class CleanTarget(val pkg: String, val label: String, val memKb: Long, val procs: Int)
+data class CleanTarget(val pkg: String, val label: String, val memKb: Long, val procs: Int, val returns: Boolean = false)
 
 data class UiState(
     val procs: List<ProcInfo> = emptyList(),
@@ -63,6 +63,11 @@ data class UiState(
     val ownerLogging: Boolean = false,
     val apps: List<AppUsage> = emptyList(),
     val appsBusy: Boolean = false,
+    // "Apps" tab
+    val installed: List<io.github.sergmudrea.pkill.apps.AppEntry> = emptyList(),
+    val autostart: Map<String, io.github.sergmudrea.pkill.apps.Autostart> = emptyMap(),
+    val bgBlocked: Map<String, Boolean> = emptyMap(),
+    val installedBusy: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -218,7 +223,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .mapNotNull { p -> p.pkg?.let { it to p } }
                     .filter { (pkg, _) -> !keep(pkg) && Names.safe(pkg) && closable(pkg, s.cleanSystemApps) }
                     .groupBy({ it.first }, { it.second })
-                    .map { (pkg, ps) -> CleanTarget(pkg, labelOf(pkg), ps.sumOf { it.rssKb }, ps.size) }
+                    .map { (pkg, ps) -> CleanTarget(pkg, labelOf(pkg), ps.sumOf { it.rssKb }, ps.size, pkg in s.respawners) }
                     .sortedByDescending { it.memKb }
                     .toList()
             } else {
@@ -246,6 +251,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelClean() = _ui.update { it.copy(cleanPlan = null) }
 
+    /** After closing: say which apps came straight back and why, so they do not look unkillable or fake. */
+    private suspend fun explainRespawn(closed: Int, freedKb: Long, back: List<String>) {
+        val app = getApplication<Application>()
+        val text = buildString {
+            append(tr("respawn.intro", closed, io.github.sergmudrea.pkill.proc.fmtBytes(freedKb * 1024), back.size))
+            append("\n\n")
+            for (pkg in back.take(8)) {
+                append("• ").append(labelOf(pkg)).append(" (").append(pkg).append(")\n")
+                val why = withContext(Dispatchers.IO) { runCatching { io.github.sergmudrea.pkill.apps.Apps.reasons(app, pkg) }.getOrDefault(emptyList()) }
+                if (why.isEmpty()) append("   ").append(tr("respawn.unknown")).append("\n")
+                why.forEach { append("   – ").append(it.text).append("\n") }
+            }
+            append("\n").append(tr("respawn.what"))
+        }
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("respawn.log", back.joinToString()))
+        _ui.update { it.copy(textDialog = tr("respawn.title") to text) }
+    }
+
+    // ---------------------------------------------------------------- "Apps" tab
+    fun loadInstalled(force: Boolean = false) {
+        if (_ui.value.installedBusy || (!force && _ui.value.installed.isNotEmpty())) return
+        viewModelScope.launch {
+            _ui.update { it.copy(installedBusy = true) }
+            val app = getApplication<Application>()
+            val (list, auto) = withContext(Dispatchers.IO) {
+                runCatching { io.github.sergmudrea.pkill.apps.Apps.installed(app) }.getOrDefault(emptyList()) to
+                    runCatching { io.github.sergmudrea.pkill.apps.Apps.autostart(app) }.getOrDefault(emptyMap())
+            }
+            _ui.update { it.copy(installed = list, autostart = auto) }
+            val blocked = withContext(Dispatchers.IO) {
+                runCatching { io.github.sergmudrea.pkill.apps.Apps.backgroundBlocked(auto.keys) }.getOrDefault(emptyMap())
+            }
+            _ui.update { it.copy(bgBlocked = blocked, installedBusy = false) }
+            if (_ui.value.procs.isEmpty() && ShellManager.backend.value != null) scan(false)
+        }
+    }
+
+    suspend fun reasons(pkg: String): List<io.github.sergmudrea.pkill.apps.Reason> = withContext(Dispatchers.IO) {
+        runCatching { io.github.sergmudrea.pkill.apps.Apps.reasons(getApplication(), pkg) }.getOrDefault(emptyList())
+    }
+
+    /** "Block autostart": no background work and no waking by events (appops + restricted bucket; root: receivers). */
+    fun blockAutostart(pkg: String, on: Boolean) = viewModelScope.launch {
+        if (ShellManager.backend.value == null) {
+            toast(tr("vm.039"))
+            return@launch
+        }
+        if (on && io.github.sergmudrea.pkill.proc.Essentials.isEssential(pkg)) {
+            toast(tr("apps.essential_warn"))
+        }
+        val r = Enforcer.harden(pkg, on)
+        report(if (on) tr("apps.blocked", labelOf(pkg)) else tr("apps.unblocked", labelOf(pkg)), r)
+        val now = withContext(Dispatchers.IO) {
+            runCatching { io.github.sergmudrea.pkill.apps.Apps.backgroundBlocked(listOf(pkg)) }.getOrDefault(emptyMap())
+        }
+        _ui.update { it.copy(bgBlocked = it.bgBlocked + now) }
+    }
+
+    fun setAppEnabledAndRefresh(pkg: String, enabled: Boolean) = viewModelScope.launch {
+        report(if (enabled) tr("vm.045", pkg) else tr("vm.046", pkg), Enforcer.setAppEnabled(pkg, enabled))
+        loadInstalled(force = true)
+    }
+
+    fun closeApp(pkg: String) = viewModelScope.launch {
+        if (ShellManager.backend.value == null) {
+            toast(tr("vm.039"))
+            return@launch
+        }
+        report(tr("vm.040", pkg), Enforcer.forceStop(pkg))
+        kotlinx.coroutines.delay(3000)
+        rescan()
+        if (_ui.value.procs.any { it.pkg == pkg }) {
+            Graph.settings.update { it.copy(respawners = it.respawners + pkg) }
+            explainRespawn(0, 0, listOf(pkg))
+        }
+    }
+
+    fun forgetRespawner(pkg: String) = Graph.settings.update { it.copy(respawners = it.respawners - pkg) }
+
     fun clean(pkgs: List<String>) = viewModelScope.launch {
         io.github.sergmudrea.pkill.ActionLog.add("UI", tr("vm.015", pkgs.size, pkgs.joinToString().take(400)))
         _ui.update { it.copy(cleanPlan = null, cleaning = true) }
@@ -257,11 +341,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (settings.value.cleanKillAll) append("am kill-all\n")
             }
             ShellManager.exec(script, 60_000)
-            kotlinx.coroutines.delay(1500)
+            // Wait a little: apps that Android restarts at once show up again within a couple of seconds.
+            kotlinx.coroutines.delay(3000)
             val r = scanner.scan(false)
             _ui.update { it.copy(procs = r.procs, events = r.events, net = r.net ?: it.net) }
             val freed = (before - r.procs.sumOf { it.rssKb }).coerceAtLeast(0)
-            toast(tr("vm.016", pkgs.size, io.github.sergmudrea.pkill.proc.fmtBytes(freed * 1024)))
+            val running = r.procs.mapNotNull { it.pkg }.toSet()
+            val back = pkgs.filter { it in running }
+            if (back.isEmpty()) {
+                toast(tr("vm.016", pkgs.size, io.github.sergmudrea.pkill.proc.fmtBytes(freed * 1024)))
+            } else {
+                Graph.settings.update { it.copy(respawners = it.respawners + back) }
+                explainRespawn(pkgs.size - back.size, freed, back)
+            }
         } else {
             val am = app.getSystemService(android.app.ActivityManager::class.java)
             pkgs.forEach { p -> runCatching { am.killBackgroundProcesses(p) } }
@@ -304,7 +396,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun connectAdb() = viewModelScope.launch {
         toast(tr("vm.019"))
-        val ok = withContext(Dispatchers.IO) { io.github.sergmudrea.pkill.shell.AdbBackend.connect() }
+        val ok = withContext(Dispatchers.IO) { io.github.sergmudrea.pkill.shell.AdbBackend.connect(force = true) }
         if (ok) {
             io.github.sergmudrea.pkill.shell.ShellManager.adopt(io.github.sergmudrea.pkill.shell.AdbBackend)
             toast(tr("vm.020"))
@@ -441,6 +533,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkModule()
     }
 
+    /** A quick refresh that the caller waits for (to compare before/after). */
+    private suspend fun rescan() {
+        val r = runCatching { scanner.scan(false) }.getOrNull() ?: return
+        _ui.update { it.copy(procs = r.procs, events = r.events, net = r.net ?: it.net, lastScan = System.currentTimeMillis()) }
+    }
+
     fun scan(deep: Boolean) {
         if (_ui.value.scanning) return
         viewModelScope.launch {
@@ -459,8 +557,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun explain(p: ProcInfo): Explanation =
-        scanner.explain(p, _ui.value.procs.associateBy { it.pid }, _ui.value.events, _ui.value.net)
+    suspend fun explain(p: ProcInfo): Explanation {
+        val e = scanner.explain(p, _ui.value.procs.associateBy { it.pid }, _ui.value.events, _ui.value.net)
+        // A row from the previous refresh whose process is gone: refresh so it does not linger as a phantom.
+        if (!e.alive) scan(false)
+        return e
+    }
 
     /**
      * Without root Android forbids signalling other users' processes (adb/Shizuku run as "shell").
@@ -475,6 +577,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return@launch
         }
         if (root || ownable) {
+            // Never signal a PID that may now belong to another process.
+            if (!scanner.stillRunning(p.pid, p.name, p.kind == io.github.sergmudrea.pkill.proc.ProcKind.KERNEL)) {
+                toast(tr("phantom.gone", p.name, p.pid))
+                scan(false)
+                return@launch
+            }
             report("${sig.ru} → ${p.name}", Enforcer.signal(p.pid, sig))
         } else {
             val pkg = p.pkg
@@ -488,8 +596,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (sig == Sig.KILL || sig == Sig.TERM) {
-            kotlinx.coroutines.delay(800)
-            scan(false)
+            kotlinx.coroutines.delay(3000)
+            rescan()
+            // Same app back under a new PID: Android restarted it. Say so instead of leaving a "phantom".
+            val pkg = p.pkg
+            val again = _ui.value.procs.firstOrNull { it.name == p.name && it.pid != p.pid }
+            if (pkg != null && again != null) {
+                Graph.settings.update { it.copy(respawners = it.respawners + pkg) }
+                explainRespawn(0, 0, listOf(pkg))
+            }
         }
     }
 

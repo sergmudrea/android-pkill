@@ -246,17 +246,86 @@ object AdbBackend : ShellBackend {
 
     private const val INLINE_MAX = 6000
 
-    /** Turns Wireless debugging on (if we hold WRITE_SECURE_SETTINGS) and connects. Blocking. */
+    // ---- reconnecting without hammering: last known port first, then mDNS, with growing pauses
+    @Volatile private var failures = 0
+    @Volatile private var nextTry = 0L
+    private val BACKOFF_S = longArrayOf(5, 15, 30, 60, 120, 300)
+    private var watching = false
+
+    private fun portFile() = File(Graph.storeDir(app), "adb.port")
+    private fun lastPort(): Int = runCatching { portFile().readText().trim().toInt() }.getOrDefault(-1)
+
+    /** Try right away on the next connect(): Wi-Fi came back, screen turned on, or the user asked. */
+    fun resetBackoff() {
+        nextTry = 0L
+    }
+
+    /** Wi-Fi coming back or the screen turning on are the moments a reconnect can succeed. */
+    private fun watchNetwork() {
+        if (watching) return
+        watching = true
+        runCatching {
+            val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+            val req = android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build()
+            cm.registerNetworkCallback(req, object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) = resetBackoff()
+            })
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                app,
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: Intent) = resetBackoff()
+                },
+                android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) },
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+    }
+
+    private fun tryPort(m: PkillAdbManager, port: Int): Boolean = runCatching {
+        runCatching {
+            m.javaClass.getMethod("setTimeout", Long::class.javaPrimitiveType, java.util.concurrent.TimeUnit::class.java)
+                .invoke(m, 3L, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        m.javaClass.getMethod("connect", String::class.java, Int::class.javaPrimitiveType)
+            .invoke(m, "127.0.0.1", port) as Boolean
+    }.getOrDefault(false)
+
+    /**
+     * Turns Wireless debugging on (if we hold WRITE_SECURE_SETTINGS) and connects. Blocking.
+     * [force] skips the pause after failures (the user pressed "Connect").
+     */
     @Synchronized
-    fun connect(timeoutMs: Long = 8000): Boolean {
+    fun connect(timeoutMs: Long = 8000, force: Boolean = false): Boolean {
         if (!::app.isInitialized) return false
         if (connected) return true
+        watchNetwork()
+        val now = System.currentTimeMillis()
+        if (!force && now < nextTry) return false
         enableWirelessDebugging()
-        connected = runCatching { PkillAdbManager.get(app).autoConnect(app, timeoutMs) }
-            .onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", tr("adb.001"), it) }
-            .getOrDefault(false)
-        io.github.sergmudrea.pkill.ActionLog.add("ADB", if (connected) tr("audio.011") else tr("adb.002"))
-        if (connected) afterConnect()
+        val m = PkillAdbManager.get(app)
+        val lp = lastPort()
+        var err: Throwable? = null
+        connected = (lp > 0 && tryPort(m, lp)) ||
+            runCatching { m.autoConnect(app, timeoutMs) }.onFailure { err = it }.getOrDefault(false)
+        if (connected) {
+            if (failures > 0) io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.031", failures))
+            else io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("audio.011"))
+            failures = 0
+            nextTry = 0L
+            afterConnect()
+        } else {
+            failures++
+            nextTry = now + BACKOFF_S[(failures - 1).coerceAtMost(BACKOFF_S.size - 1)] * 1000
+            // Log the first failure in full, then only a short note now and then.
+            when {
+                failures == 1 -> err?.let { io.github.sergmudrea.pkill.ActionLog.error("ADB", tr("adb.001"), it) }
+                    ?: io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.002"))
+                failures % 10 == 0 -> io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.030", failures))
+            }
+        }
         return connected
     }
 
@@ -276,13 +345,18 @@ object AdbBackend : ShellBackend {
     private fun afterConnect() {
         val pkg = app.packageName
         runCatching {
-            Shell.run(
+            val r = Shell.run(
                 this,
                 "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS 2>/dev/null\n" +
                     "appops set $pkg GET_USAGE_STATS allow 2>/dev/null\n" +
-                    "pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null",
+                    "pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null\n" +
+                    "pm grant $pkg android.permission.BLUETOOTH_CONNECT 2>/dev/null\n" +
+                    "echo PORT=$(getprop service.adb.tls.port)",
                 10_000,
             )
+            // Remember the port: next time we connect straight to it, without waiting for mDNS.
+            Regex("PORT=(\\d+)").find(r.out)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+                ?.let { portFile().writeText(it.toString()) }
         }
     }
 
@@ -397,7 +471,7 @@ object AdbPairing {
                 stopDiscovery(app)
                 notify(app, tr("adb.022"), tr("adb.023"), false)
                 delay(1500)
-                val connected = AdbBackend.connect()
+                val connected = AdbBackend.connect(force = true)
                 _state.value = if (connected) tr("adb.024") else tr("adb.025")
                 if (connected) ShellManager.adopt(AdbBackend)
                 NotificationManagerCompat.from(app).cancel(NOTIF)

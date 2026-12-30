@@ -152,15 +152,24 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
                 FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.ru} $n") })
             }
         }
+        // Two rows so long labels never squeeze into a column of letters on narrow screens.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text(tr("guide.011")) }
-            OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text(tr("procs.012")) }
-            Button(onClick = { vm.prepareClean() }, enabled = !ui.scanning && !ui.cleaning) { Text(tr("procs.010")) }
+            OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning, modifier = Modifier.weight(1f)) {
+                Text(tr("guide.011"), maxLines = 1)
+            }
+            OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning, modifier = Modifier.weight(1f)) {
+                Text(tr("procs.012"), maxLines = 1)
+            }
         }
+        Button(
+            onClick = { vm.prepareClean() },
+            enabled = !ui.scanning && !ui.cleaning,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        ) { Text(tr("procs.010"), maxLines = 1) }
         if (ui.deep) Text(
             tr("procs.013", ui.hiddenCount),
             style = MaterialTheme.typography.labelMedium,
@@ -229,7 +238,8 @@ private fun GroupHeader(g: ProcGroup, count: Int, memKb: Long, collapsed: Boolea
 
 @Composable
 private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
-    val picked = remember(plan) { mutableStateMapOf<String, Boolean>().apply { plan.forEach { put(it.pkg, true) } } }
+    // Apps that Android restarts at once are unticked by default: closing them only wastes battery.
+    val picked = remember(plan) { mutableStateMapOf<String, Boolean>().apply { plan.forEach { put(it.pkg, !it.returns) } } }
     val total = plan.filter { picked[it.pkg] == true }.sumOf { it.memKb }
     AlertDialog(
         onDismissRequest = { vm.cancelClean() },
@@ -253,6 +263,11 @@ private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
                                     t.pkg + if (t.memKb > 0) " · ${fmtBytes(t.memKb * 1024)}" else "",
                                     maxLines = 1,
                                     style = MaterialTheme.typography.bodySmall,
+                                )
+                                if (t.returns) Text(
+                                    tr("respawn.badge"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
                                 )
                             }
                             TextButton(onClick = { vm.keepForever(t.pkg); picked.remove(t.pkg) }) { Text("📌") }
@@ -315,7 +330,7 @@ private fun ProcRow(p: ProcInfo, rule: Rule?, label: String?, start: io.github.s
 }
 
 @Composable
-private fun KV(k: String, v: String?) {
+internal fun KV(k: String, v: String?) {
     if (v.isNullOrBlank()) return
     Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     SelectionContainer { Text(v, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
@@ -362,6 +377,16 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
             KV(tr("procs.027"), p.exe ?: tr("procs.028"))
             KV(tr("procs.029"), p.amState)
             KV(tr("procs.030"), if (p.rssKb > 0) fmtBytes(p.rssKb * 1024) else null)
+
+            if (expl?.alive == false) {
+                Text(
+                    tr("phantom.banner", p.pid),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.size(8.dp))
+            }
+            p.pkg?.let { pkg -> WhySection(vm, actions, pkg, pkg in vm.settings.collectAsStateWithLifecycle().value.respawners) }
 
             Text(tr("procs.031"), style = MaterialTheme.typography.titleMedium)
             val e = expl
@@ -496,5 +521,38 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
             },
             dismissButton = { TextButton(onClick = { confirmDisable = false }) { Text(tr("screens.028")) } },
         )
+    }
+}
+
+
+/**
+ * "Why does it come back?": the roles and bindings that make Android restart the app at once.
+ * Shown open for apps already seen coming back, otherwise behind a button (it runs a few commands).
+ */
+@Composable
+internal fun WhySection(vm: MainViewModel, actions: UiActions, pkg: String, returns: Boolean) {
+    var open by remember(pkg) { mutableStateOf(returns) }
+    var reasons by remember(pkg) { mutableStateOf<List<io.github.sergmudrea.pkill.apps.Reason>?>(null) }
+    if (open) LaunchedEffect(pkg) { reasons = vm.reasons(pkg) }
+    Column(Modifier.padding(bottom = 8.dp)) {
+        if (returns) Text(tr("respawn.badge"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.tertiary)
+        if (!open) {
+            TextButton(onClick = { open = true }) { Text(tr("why.ask")) }
+            return@Column
+        }
+        Text(tr("why.title"), style = MaterialTheme.typography.titleMedium)
+        val list = reasons
+        when {
+            list == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            list.isEmpty() -> Text(tr("why.none"), style = MaterialTheme.typography.bodySmall)
+            else -> list.forEach { r ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("• " + r.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    r.settingsAction?.let { a -> TextButton(onClick = { actions.openSettings(a) }) { Text(tr("why.change")) } }
+                }
+            }
+        }
+        if (list != null) Text(tr("why.fix"), style = MaterialTheme.typography.bodySmall)
+        if (returns) TextButton(onClick = { vm.forgetRespawner(pkg) }) { Text(tr("respawn.forget")) }
     }
 }
