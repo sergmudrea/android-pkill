@@ -429,4 +429,43 @@ class ParsersTest {
     }
 
     private fun be16(v: Int) = byteArrayOf((v shr 8).toByte(), v.toByte())
+
+    @Test
+    fun taskManagerParsers() {
+        val users = io.github.sergmudrea.pkill.perf.TaskData.parseUsers(
+            listOf("Users:", "\tUserInfo{0:Owner:c13} running", "\tUserInfo{150:Secure Folder:10001030}"),
+        )
+        assertEquals(2, users.size)
+        assertEquals("Owner", users[0].name)
+        assertTrue(users[0].running)
+        assertEquals(150, users[1].id)
+
+        val svc = io.github.sergmudrea.pkill.perf.TaskData.parseServices(
+            listOf(
+                "  * ServiceRecord{a1b2 u0 ru.nspk.mirpay/.nfc.HceService}",
+                "    app=ProcessRecord{c3d4 12345:ru.nspk.mirpay/u0a321}",
+                "    isForeground=false foregroundId=0",
+                "  * ServiceRecord{e5f6 u0 com.spotify.music/com.spotify.music.Player}",
+                "    app=ProcessRecord{a7b8 2222:com.spotify.music/u0a100}",
+                "    isForeground=true foregroundId=5",
+                "    startRequested=true delayedStop=false",
+            ),
+            listOf("[init.svc.adbd]: [running]", "[init.svc.bootanim]: [stopped]"),
+        )
+        val nfc = svc.first { it.pkg == "ru.nspk.mirpay" }
+        assertEquals(12345, nfc.pid)
+        assertEquals("ru.nspk.mirpay/.nfc.HceService", nfc.name)
+        val music = svc.first { it.pkg == "com.spotify.music" }
+        assertTrue(music.foreground)
+        assertTrue(music.started)
+        assertEquals("com.spotify.music/.Player", music.name)
+        assertEquals("running", svc.first { it.name == "adbd" }.state)
+        assertTrue(svc.first { it.name == "bootanim" }.native)
+
+        val mem = io.github.sergmudrea.pkill.perf.PerfSampler.parseMeminfo("MemTotal:  7654321 kB\nMemAvailable: 1234 kB\n")
+        assertEquals(7654321L, mem["MemTotal"])
+        assertEquals(1234L, mem["MemAvailable"])
+        assertEquals("u0_a123", io.github.sergmudrea.pkill.ui.userName(10123))
+        assertEquals("system", io.github.sergmudrea.pkill.ui.userName(1000))
+    }
 }

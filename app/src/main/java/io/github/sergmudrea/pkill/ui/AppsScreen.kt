@@ -166,7 +166,7 @@ private fun AppRow(
 private enum class AutoFilter(val key: String) { USER("apps.f_user"), SYSTEM("apps.f_system"), ALL("procs.005") }
 
 @Composable
-private fun AutostartList(vm: MainViewModel, actions: UiActions) {
+internal fun AutostartList(vm: MainViewModel, actions: UiActions) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(AutoFilter.USER) }
     var open by remember { mutableStateOf<AppEntry?>(null) }

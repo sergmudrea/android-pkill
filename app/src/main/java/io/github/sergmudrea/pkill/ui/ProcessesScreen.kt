@@ -556,3 +556,99 @@ internal fun WhySection(vm: MainViewModel, actions: UiActions, pkg: String, retu
         if (returns) TextButton(onClick = { vm.forgetRespawner(pkg) }) { Text(tr("respawn.forget")) }
     }
 }
+
+private enum class DetailCol { PID, NAME, USER, STATE, MEM }
+
+/** Android user name for a uid, like `ps` shows it (u0_a123, system, root …). */
+internal fun userName(uid: Int): String {
+    val user = uid / 100_000
+    val app = uid % 100_000
+    return when {
+        app >= 90_000 -> "u${user}_i${app - 90_000}"
+        app >= 10_000 -> "u${user}_a${app - 10_000}"
+        else -> when (app) {
+            0 -> "root"; 1000 -> "system"; 1001 -> "radio"; 1002 -> "bluetooth"; 1010 -> "wifi"
+            1013 -> "media"; 1021 -> "gps"; 1041 -> "audioserver"; 1047 -> "cameraserver"; 1068 -> "secure_element"
+            2000 -> "shell"; 9999 -> "nobody"
+            else -> app.toString()
+        }.let { if (user > 0) "u$user:$it" else it }
+    }
+}
+
+/** "Details": every process in one flat table, sortable by any column, like Windows Task Manager. */
+@Composable
+internal fun DetailsScreen(vm: MainViewModel, actions: UiActions) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    var col by rememberSaveable { mutableStateOf(DetailCol.MEM) }
+    var desc by rememberSaveable { mutableStateOf(true) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selected by remember { mutableStateOf<ProcInfo?>(null) }
+    LaunchedEffect(Unit) { if (ui.procs.isEmpty()) vm.scan(false) }
+
+    val q = query.trim().lowercase()
+    val rows = ui.procs.asSequence()
+        .filter { q.isEmpty() || q in it.name.lowercase() || q in it.pid.toString() || q in userName(it.uid) }
+        .sortedWith(
+            when (col) {
+                DetailCol.PID -> compareBy { it.pid }
+                DetailCol.NAME -> compareBy { it.name.lowercase() }
+                DetailCol.USER -> compareBy<ProcInfo> { it.uid }.thenBy { it.pid }
+                DetailCol.STATE -> compareBy<ProcInfo> { it.state }.thenBy { it.pid }
+                DetailCol.MEM -> compareBy { it.rssKb }
+            },
+        ).toList().let { if (desc) it.reversed() else it }
+
+    @Composable
+    fun Header(c: DetailCol, label: String, mod: Modifier) {
+        Text(
+            label + if (col == c) (if (desc) " ▼" else " ▲") else "",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            modifier = mod.clickable { if (col == c) desc = !desc else { col = c; desc = c == DetailCol.MEM } }.padding(vertical = 6.dp),
+        )
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, singleLine = true,
+            placeholder = { Text(tr("procs.011")) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("tm.details_count", rows.size, fmtBytes(rows.sumOf { it.rssKb } * 1024)), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text(tr("guide.011")) }
+        }
+        if (ui.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Header(DetailCol.PID, "PID", Modifier.weight(0.16f))
+            Header(DetailCol.NAME, tr("procs.008"), Modifier.weight(0.42f))
+            Header(DetailCol.USER, tr("tm.user"), Modifier.weight(0.18f))
+            Header(DetailCol.STATE, tr("tm.state"), Modifier.weight(0.08f))
+            Header(DetailCol.MEM, tr("procs.007"), Modifier.weight(0.16f))
+        }
+        HorizontalDivider()
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(rows, key = { it.pid }) { p ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { selected = p }.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                    Text(p.pid.toString(), style = mono, modifier = Modifier.weight(0.16f))
+                    Text(
+                        (if (p.suspicious) "⚠ " else "") + (vm.appLabel(p.name) ?: p.name.substringAfterLast('/')),
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (p.suspicious) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(0.42f),
+                    )
+                    Text(userName(p.uid), style = mono, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.18f))
+                    Text(p.state, style = mono, modifier = Modifier.weight(0.08f))
+                    Text(if (p.rssKb > 0) fmtBytes(p.rssKb * 1024) else "—", style = mono, maxLines = 1, modifier = Modifier.weight(0.16f))
+                }
+            }
+        }
+    }
+    selected?.let { p -> ProcessSheet(vm, actions, p, rules[p.ruleKey]) { selected = null } }
+}

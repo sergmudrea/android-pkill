@@ -139,16 +139,17 @@ object ShellManager {
         if (_backend.value == null || _backend.value?.type == b.type) _backend.value = b
     }
 
-    suspend fun exec(script: String, timeoutMs: Long = 30_000): ShellResult = withContext(Dispatchers.IO) {
+    /** [quiet]: frequent background reads (performance graphs) that succeed are not written to the action log. */
+    suspend fun exec(script: String, timeoutMs: Long = 30_000, quiet: Boolean = false): ShellResult = withContext(Dispatchers.IO) {
         val b = _backend.value ?: return@withContext ShellResult(-1, "", tr("shell.005")).also {
-            io.github.sergmudrea.pkill.ActionLog.add("SHELL", tr("shell.006", io.github.sergmudrea.pkill.ActionLog.summarize(script)))
+            if (!quiet) io.github.sergmudrea.pkill.ActionLog.add("SHELL", tr("shell.006", io.github.sergmudrea.pkill.ActionLog.summarize(script)))
         }
         val t0 = System.currentTimeMillis()
         val r = Shell.run(b, script, timeoutMs)
         val ms = System.currentTimeMillis() - t0
         val summary = io.github.sergmudrea.pkill.ActionLog.summarize(script)
         if (r.ok) {
-            io.github.sergmudrea.pkill.ActionLog.add("SHELL", tr("shell.007", b.type.name, ms, summary, r.out.length))
+            if (!quiet) io.github.sergmudrea.pkill.ActionLog.add("SHELL", tr("shell.007", b.type.name, ms, summary, r.out.length))
         } else {
             io.github.sergmudrea.pkill.ActionLog.add(
                 "SHELL",

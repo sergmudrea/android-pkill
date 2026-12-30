@@ -68,6 +68,14 @@ data class UiState(
     val autostart: Map<String, io.github.sergmudrea.pkill.apps.Autostart> = emptyMap(),
     val bgBlocked: Map<String, Boolean> = emptyMap(),
     val installedBusy: Boolean = false,
+    // Task-manager tabs
+    val perf: List<io.github.sergmudrea.pkill.perf.PerfSample> = emptyList(),
+    val users: List<io.github.sergmudrea.pkill.perf.UserInfoRow> = emptyList(),
+    val services: List<io.github.sergmudrea.pkill.perf.ServiceRow> = emptyList(),
+    val servicesBusy: Boolean = false,
+    val history: List<AppUsage> = emptyList(),
+    val historyDays: Int = 1,
+    val historyBusy: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -325,6 +333,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.procs.any { it.pkg == pkg }) {
             Graph.settings.update { it.copy(respawners = it.respawners + pkg) }
             explainRespawn(0, 0, listOf(pkg))
+        }
+    }
+
+    // ---------------------------------------------------------------- task-manager tabs
+    private val sampler by lazy { io.github.sergmudrea.pkill.perf.PerfSampler(getApplication()) }
+    private var perfJob: kotlinx.coroutines.Job? = null
+
+    /** Live graphs only while the Performance tab is on screen: no cost otherwise. */
+    fun startPerf() {
+        if (perfJob?.isActive == true) return
+        perfJob = viewModelScope.launch(Dispatchers.IO) {
+            while (true) {
+                val p = runCatching { sampler.sample() }.getOrNull()
+                if (p != null) _ui.update { it.copy(perf = (it.perf + p).takeLast(90)) }
+                kotlinx.coroutines.delay(2000)
+            }
+        }
+    }
+
+    fun stopPerf() {
+        perfJob?.cancel()
+        perfJob = null
+    }
+
+    fun loadUsers() = viewModelScope.launch {
+        val u = withContext(Dispatchers.IO) { runCatching { io.github.sergmudrea.pkill.perf.TaskData.users() }.getOrDefault(emptyList()) }
+        _ui.update { it.copy(users = u) }
+        if (_ui.value.procs.isEmpty() && ShellManager.backend.value != null) scan(false)
+    }
+
+    fun loadServices() {
+        if (_ui.value.servicesBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(servicesBusy = true) }
+            val list = withContext(Dispatchers.IO) { runCatching { io.github.sergmudrea.pkill.perf.TaskData.services() }.getOrDefault(emptyList()) }
+            _ui.update { it.copy(services = list, servicesBusy = false) }
+        }
+    }
+
+    /** App history: screen time and traffic per app for the last [days] days (usage access). */
+    fun loadHistory(days: Int) {
+        if (_ui.value.historyBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(historyBusy = true, historyDays = days) }
+            val list = withContext(Dispatchers.IO) {
+                runCatching { NoRoot.apps(getApplication(), System.currentTimeMillis() - days * 24 * 3600_000L) }.getOrDefault(emptyList())
+            }
+            _ui.update { it.copy(history = list, historyBusy = false) }
         }
     }
 

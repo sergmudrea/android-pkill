@@ -179,10 +179,7 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
         }
         Box(Modifier.padding(pad)) {
             when (tab) {
-                0 -> Column {
-                    TabHint(vm, "procs", tr("app.014"))
-                    ProcessesScreen(vm, actions)
-                }
+                0 -> TaskManagerScreen(vm, actions)
                 1 -> AppsScreen(vm, actions)
                 2 -> Column {
                     TabHint(vm, "net", tr("app.015"))
