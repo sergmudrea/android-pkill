@@ -211,7 +211,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .filter { !it.foreground }
                     .filter { p -> !(s.cleanKeepFgs && p.amState?.let { "FGS" in it || "fgs" in it } == true) }
                     .mapNotNull { p -> p.pkg?.let { it to p } }
-                    .filter { (pkg, _) -> !keep(pkg) && Names.safe(pkg) }
+                    .filter { (pkg, _) -> !keep(pkg) && Names.safe(pkg) && closable(pkg, s.cleanSystemApps) }
                     .groupBy({ it.first }, { it.second })
                     .map { (pkg, ps) -> CleanTarget(pkg, labelOf(pkg), ps.sumOf { it.rssKb }, ps.size) }
                     .sortedByDescending { it.memKb }
@@ -224,6 +224,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (plan.isEmpty()) toast("Нечего закрывать: работают только основные и те, что в «не трогать»")
         _ui.update { it.copy(cleanPlan = plan.takeIf { p -> p.isNotEmpty() }) }
+    }
+
+    /**
+     * Only real installed apps. Preinstalled ones only if they have an icon (Chrome, Samsung apps you open);
+     * hidden system helpers (account, Knox, Wi-Fi protection, data services) are left alone unless allowed.
+     */
+    private fun closable(pkg: String, allowSystem: Boolean): Boolean {
+        if (pkg.startsWith(".") || pkg.endsWith("_zygote") || !pkg.contains('.')) return false
+        val pm = getApplication<Application>().packageManager
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return false
+        val system = info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+        if (!system || allowSystem) return true
+        return pm.getLaunchIntentForPackage(pkg) != null
     }
 
     fun cancelClean() = _ui.update { it.copy(cleanPlan = null) }
@@ -395,7 +408,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun report(what: String, r: ShellResult) {
         val detail = r.err.trim().ifBlank { r.out.trim() }.take(160)
         io.github.sergmudrea.pkill.ActionLog.add("RESULT", "$what → код ${r.code} ${detail}")
-        toast(if (r.ok) "$what: готово" else "$what: не получилось — ${detail.ifBlank { "код ${r.code}" }}")
+        val why = when {
+            r.code == -2 -> "нет ответа вовремя (попробуй ещё раз)"
+            detail.isNotBlank() -> detail
+            else -> "код ${r.code}"
+        }
+        toast(if (r.ok) "$what: готово" else "$what: не получилось — $why")
     }
 
     fun detect() = viewModelScope.launch {
@@ -490,7 +508,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val r = Graph.rules.get(key) ?: return
         Graph.rules.put(r.copy(harden = on))
         if (key.contains('.')) viewModelScope.launch {
-            report(if (on) "Фон запрещён для $key" else "Фон разрешён для $key", Enforcer.harden(key, on && r.policy == Policy.DENY))
+            val apply = on && r.policy == Policy.DENY
+            val res = Enforcer.harden(key, apply)
+            when {
+                on && !apply -> toast("«Жёстко» включится, когда правило будет «запрещать» (сейчас: ${r.policy.ru})")
+                else -> report(if (apply) "Фон и автозапуск запрещены для $key" else "Фон снова разрешён для $key", res)
+            }
         }
     }
 

@@ -127,7 +127,7 @@ class PkillAdbManager private constructor(dir: File) : AbsAdbConnectionManager()
 private class AdbProcess(private val stream: AdbStream) : Process() {
     private val pipeIn = PipedInputStream(64 * 1024)
     private val pipeOut = PipedOutputStream(pipeIn)
-    private val out: OutputStream = stream.openOutputStream()
+    private val out: OutputStream by lazy { stream.openOutputStream() }
     @Volatile private var code: Int? = null
     @Volatile private var done = false
     private val lock = Object()
@@ -198,21 +198,47 @@ object AdbBackend : ShellBackend {
     val isPaired: Boolean
         get() = ::app.isInitialized && Graph.storeDir(app).let { File(it, "adb.paired").exists() }
 
-    override fun start(script: String): Process {
+    private fun open(service: String): AdbStream {
         val m = PkillAdbManager.get(app)
-        val s = try {
-            m.openStream("exec:sh")
+        return try {
+            m.openStream(service)
         } catch (e: Exception) {
             connected = false
             if (!connect()) throw e
-            m.openStream("exec:sh")
+            m.openStream(service)
         }
-        val p = AdbProcess(s)
-        // adb exec: has no separate stderr channel; merge it so error messages are not lost.
-        p.outputStream.write(("exec 2>&1\n" + script + "\necho \"${AdbProcess.RC_MARK}\$?\"\nexit\n").toByteArray())
-        p.outputStream.flush()
-        return p
     }
+
+    /** Runs a short command to completion (used to upload long scripts in pieces). */
+    private fun runToEnd(service: String, timeoutMs: Long = 15_000) {
+        val s = open(service)
+        val t = thread(isDaemon = true) { runCatching { s.openInputStream().readBytes() } }
+        t.join(timeoutMs)
+        runCatching { s.close() }
+    }
+
+    /**
+     * Non-interactive execution: the script is passed as one base64 command ("shell:<cmd>" runs without a
+     * terminal), so the stream closes by itself when the script ends. A script fed through stdin of an
+     * interactive shell (the previous approach) echoed prompts and sometimes never closed on Samsung.
+     * Long scripts are uploaded to /data/local/tmp in pieces first.
+     */
+    override fun start(script: String): Process {
+        val full = "exec 2>&1\n$script\necho \"${AdbProcess.RC_MARK}\$?\"\n"
+        val b64 = android.util.Base64.encodeToString(full.toByteArray(), android.util.Base64.NO_WRAP)
+        val cmd = if (b64.length <= INLINE_MAX) {
+            "shell:echo $b64 | base64 -d | sh"
+        } else {
+            val f = "/data/local/tmp/pkill_${System.nanoTime()}.b64"
+            b64.chunked(INLINE_MAX).forEachIndexed { i, chunk ->
+                runToEnd("shell:echo $chunk ${if (i == 0) ">" else ">>"} $f")
+            }
+            "shell:base64 -d $f | sh; rm -f $f"
+        }
+        return AdbProcess(open(cmd))
+    }
+
+    private const val INLINE_MAX = 6000
 
     /** Turns Wireless debugging on (if we hold WRITE_SECURE_SETTINGS) and connects. Blocking. */
     @Synchronized

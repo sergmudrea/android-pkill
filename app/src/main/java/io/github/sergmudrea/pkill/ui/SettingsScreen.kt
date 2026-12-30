@@ -260,6 +260,11 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
             SwitchRow("Не трогать приложения с правилом «запускать автоматом»", null, s.cleanKeepAllowRules) { v ->
                 vm.updateSettings { it.copy(cleanKeepAllowRules = v) }
             }
+            SwitchRow(
+                "Закрывать и служебные системные программы",
+                "Без значка: аккаунт Samsung, Knox, защита Wi-Fi и т.п. Обычно не нужно — они перезапускаются сами.",
+                s.cleanSystemApps,
+            ) { v -> vm.updateSettings { it.copy(cleanSystemApps = v) } }
             SwitchRow("Потом сбросить кэш фоновых процессов", "am kill-all: система выгрузит всё, что не нужно прямо сейчас", s.cleanKillAll) { v ->
                 vm.updateSettings { it.copy(cleanKillAll = v) }
             }

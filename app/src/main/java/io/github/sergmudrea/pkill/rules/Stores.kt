@@ -192,6 +192,8 @@ data class SettingsState(
     val cleanKeepFgs: Boolean = true,
     /** Afterwards also ask Android to drop all cached background processes (am kill-all). */
     val cleanKillAll: Boolean = true,
+    /** Also close preinstalled background helpers without an icon (off: they restart anyway and may matter). */
+    val cleanSystemApps: Boolean = false,
     // --- look
     /** 0 = as system, 1 = light, 2 = dark */
     val theme: Int = 0,
@@ -264,6 +266,7 @@ class Settings(ctx: Context) {
             .put("cleanKeepAllowRules", s.cleanKeepAllowRules)
             .put("cleanKeepFgs", s.cleanKeepFgs)
             .put("cleanKillAll", s.cleanKillAll)
+            .put("cleanSystemApps", s.cleanSystemApps)
             .put("theme", s.theme)
             .put("dynamicColor", s.dynamicColor)
             .put("textScale", s.textScale.toDouble())
@@ -299,6 +302,7 @@ class Settings(ctx: Context) {
                 cleanKeepAllowRules = j.optBoolean("cleanKeepAllowRules", d.cleanKeepAllowRules),
                 cleanKeepFgs = j.optBoolean("cleanKeepFgs", d.cleanKeepFgs),
                 cleanKillAll = j.optBoolean("cleanKillAll", d.cleanKillAll),
+                cleanSystemApps = j.optBoolean("cleanSystemApps", d.cleanSystemApps),
                 theme = j.optInt("theme", d.theme).coerceIn(0, 2),
                 dynamicColor = j.optBoolean("dynamicColor", d.dynamicColor),
                 textScale = j.optDouble("textScale", d.textScale.toDouble()).toFloat().coerceIn(0.7f, 1.5f),

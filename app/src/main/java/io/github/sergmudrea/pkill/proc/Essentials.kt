@@ -21,6 +21,9 @@ object Essentials {
         "com.google.android.inputmethod.latin", "com.samsung.android.biometrics.app.setting",
         "com.samsung.android.dialer", "com.google.android.dialer", "com.samsung.android.messaging",
         "com.google.android.apps.messaging", "com.android.mms.service", "com.samsung.android.lool",
+        "com.samsung.android.server.wifi.mobilewips", "com.samsung.klmsagent", "com.osp.app.signin",
+        "com.samsung.android.mcfds", "com.android.vpndialogs", "com.android.proxyhandler",
+        "app.revanced.android.gms", "com.mgoogle.android.gms", "org.microg.gms.droidguard",
         // our own helpers
         "moe.shizuku.privileged.api", "com.topjohnwu.magisk", "me.weishu.kernelsu", "me.bmax.apatch",
     )

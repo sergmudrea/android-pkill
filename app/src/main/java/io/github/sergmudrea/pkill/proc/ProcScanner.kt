@@ -126,9 +126,16 @@ class ProcScanner(private val ctx: Context) {
         sb.append("grep -E '^(VmRSS|VmSwap|VmPeak|Threads):' /proc/${p.pid}/status 2>/dev/null\n")
         if (pkg != null) {
             sb.append("echo @@SVC\ndumpsys activity services $pkg 2>/dev/null\n")
-            sb.append("echo @@BC\ndumpsys activity broadcasts history 2>/dev/null | head -n 4000\n")
+            sb.append("echo @@BC\ndumpsys activity broadcasts history 2>/dev/null | grep -E 'BroadcastRecord\\{|caller=|$pkg' | tail -n 800\n")
             if (net?.traffic.isNullOrEmpty()) {
-                sb.append("echo @@NS\ndumpsys netstats detail 2>/dev/null | grep -E 'uid=|rb=|UID stats|UID tag stats|Dev stats|Xt stats'\n")
+                // Sum this uid's buckets on the phone instead of shipping megabytes of netstats text.
+                sb.append(
+                    "echo @@NS\ndumpsys netstats detail 2>/dev/null | awk -v U='uid=${p.uid} ' " +
+                        "'/UID stats/{s=1;next} /UID tag stats|Dev stats|Xt stats/{s=0} " +
+                        "s && /uid=/{c=(index(\$0,U)>0 && index(\$0,\"tag=0x0\")>0);next} " +
+                        "s && c {for(i=1;i<=NF;i++){if(\$i~/^rb=/)rx+=substr(\$i,4);if(\$i~/^tb=/)tx+=substr(\$i,4)}} " +
+                        "END{print \"NSUM \" rx+0 \" \" tx+0}'\n",
+                )
             }
         }
         sb.append("echo @@END\n")
@@ -138,7 +145,10 @@ class ProcScanner(private val ctx: Context) {
         val conns = snap?.conns.orEmpty().filter { c ->
             if (snap?.perPid == true) c.pid == p.pid else c.uid == p.uid
         }.sortedWith(compareByDescending<Conn> { it.isRemote && !it.isLoopback }.thenBy { it.state })
-        val traffic = snap?.traffic?.get(p.uid) ?: NetParser.parseNetstats(s["NS"].orEmpty(), p.uid)
+        val traffic = snap?.traffic?.get(p.uid) ?: s["NS"].orEmpty().firstOrNull { it.startsWith("NSUM ") }?.let { l ->
+            val f = l.split(' ')
+            Traffic(f.getOrNull(1)?.toLongOrNull() ?: 0, f.getOrNull(2)?.toLongOrNull() ?: 0)
+        }?.takeIf { it.rxBytes + it.txBytes > 0 }
 
         return Explanation(
             chain = chain,
