@@ -9,6 +9,10 @@ import io.github.sergmudrea.pkill.Graph
 import io.github.sergmudrea.pkill.monitor.Enforcer
 import io.github.sergmudrea.pkill.monitor.MonitorService
 import io.github.sergmudrea.pkill.monitor.Sig
+import io.github.sergmudrea.pkill.net.AppUsage
+import io.github.sergmudrea.pkill.net.DnsLog
+import io.github.sergmudrea.pkill.net.DnsVpnService
+import io.github.sergmudrea.pkill.net.NoRoot
 import io.github.sergmudrea.pkill.proc.Explanation
 import io.github.sergmudrea.pkill.proc.Names
 import io.github.sergmudrea.pkill.proc.NetSnapshot
@@ -25,8 +29,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class UiState(
     val procs: List<ProcInfo> = emptyList(),
@@ -41,6 +47,9 @@ data class UiState(
     val moduleInstalled: Boolean? = null,
     val textDialog: Pair<String, String>? = null,
     val capturing: Boolean = false,
+    val usageAccess: Boolean = false,
+    val apps: List<AppUsage> = emptyList(),
+    val appsBusy: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -52,6 +61,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Graph.settings.state
     val rules = Graph.rules.rules
     val log = Graph.events.items
+    val dns = DnsLog.items
+    val dnsVpnRunning = DnsVpnService.running
 
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toast = _toast.asSharedFlow()
@@ -65,6 +76,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             syncDeny()
         }
     }
+
+    fun onResume() {
+        val access = NoRoot.hasUsageAccess(getApplication())
+        val changed = access != _ui.value.usageAccess
+        _ui.update { it.copy(usageAccess = access) }
+        if (access && (changed || _ui.value.apps.isEmpty())) refreshApps()
+    }
+
+    /** Apps active or using the network in the last 24 h (no root needed). */
+    fun refreshApps() {
+        if (_ui.value.appsBusy || !_ui.value.usageAccess) return
+        viewModelScope.launch {
+            _ui.update { it.copy(appsBusy = true) }
+            val list = withContext(Dispatchers.IO) {
+                runCatching { NoRoot.apps(getApplication(), System.currentTimeMillis() - 24 * 3600_000L) }
+                    .getOrDefault(emptyList())
+            }
+            _ui.update { it.copy(apps = list, appsBusy = false) }
+        }
+    }
+
+    fun clearDns() = DnsLog.clear()
 
     private val uidNames = HashMap<Int, String>()
 

@@ -110,5 +110,11 @@ class BootReceiver : BroadcastReceiver() {
         if (Graph.settings.state.value.monitorEnabled) {
             ContextCompat.startForegroundService(ctx, Intent(ctx, MonitorService::class.java))
         }
+        // The DNS VPN needs credential storage and a granted VPN consent: only after unlock.
+        if (intent.action != "android.intent.action.LOCKED_BOOT_COMPLETED" &&
+            Graph.settings.state.value.dnsVpn && android.net.VpnService.prepare(ctx) == null
+        ) {
+            runCatching { ctx.startService(Intent(ctx, io.github.sergmudrea.pkill.net.DnsVpnService::class.java)) }
+        }
     }
 }

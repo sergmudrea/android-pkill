@@ -80,9 +80,22 @@ private fun ProcInfo.matches(f: ProcFilter): Boolean = when (f) {
 }
 
 @Composable
-fun ProcessesScreen(vm: MainViewModel) {
+fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
+    val backend by vm.backend.collectAsStateWithLifecycle()
+    // No root/Shizuku: show what Usage access can give instead of an empty list.
+    if (backend == null && ui.procs.isEmpty() && !ui.scanning) {
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                "Полный список процессов — с root или Shizuku (Настройки). Ниже то, что видно без них.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            AppsPanel(vm, actions)
+        }
+        return
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ProcFilter.HIDDEN) }
     var sort by rememberSaveable { mutableStateOf(ProcSort.RISK) }
@@ -153,7 +166,7 @@ fun ProcessesScreen(vm: MainViewModel) {
         }
     }
 
-    selected?.let { p -> ProcessSheet(vm, p, rules[p.ruleKey]) { selected = null } }
+    selected?.let { p -> ProcessSheet(vm, actions, p, rules[p.ruleKey]) { selected = null } }
 }
 
 @Composable
@@ -206,7 +219,7 @@ fun PolicyChips(current: Policy?, allowNone: Boolean, onPick: (Policy?) -> Unit)
 }
 
 @Composable
-private fun ProcessSheet(vm: MainViewModel, p: ProcInfo, rule: Rule?, onDismiss: () -> Unit) {
+private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rule: Rule?, onDismiss: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var expl by remember(p.pid) { mutableStateOf<Explanation?>(null) }
@@ -275,6 +288,9 @@ private fun ProcessSheet(vm: MainViewModel, p: ProcInfo, rule: Rule?, onDismiss:
                         "Захват по адресам этого процесса (root + tcpdump). pcap сохраняется в Download — открой в Wireshark.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+                p.pkg?.let { pkg ->
+                    OutlinedButton(onClick = { actions.pcapdroid(pkg) }) { Text("Все пакеты приложения (PCAPdroid, без root)") }
                 }
             }
 

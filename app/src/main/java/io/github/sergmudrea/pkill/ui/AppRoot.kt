@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,7 +77,7 @@ private val TABS = listOf(
 )
 
 @Composable
-fun AppRoot(vm: MainViewModel, onRequestShizuku: () -> Unit) {
+fun AppRoot(vm: MainViewModel, actions: UiActions) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val backend by vm.backend.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -91,7 +92,7 @@ fun AppRoot(vm: MainViewModel, onRequestShizuku: () -> Unit) {
                     Column {
                         Text("android-pkill")
                         Text(
-                            "доступ: ${backend?.type?.label ?: "нет — нужен root или Shizuku"}",
+                            "доступ: ${backend?.type?.label ?: if (ui.usageAccess) "без root (история использования)" else "нет — нужен root или Shizuku"}",
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -111,7 +112,14 @@ fun AppRoot(vm: MainViewModel, onRequestShizuku: () -> Unit) {
                         selected = tab == i,
                         onClick = { tab = i },
                         icon = { Icon(t.icon, null) },
-                        label = { Text(t.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                        label = {
+                            Text(
+                                t.title,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                     )
                 }
             }
@@ -137,11 +145,11 @@ fun AppRoot(vm: MainViewModel, onRequestShizuku: () -> Unit) {
         }
         Box(Modifier.padding(pad)) {
             when (tab) {
-                0 -> ProcessesScreen(vm)
-                1 -> NetworkScreen(vm)
+                0 -> ProcessesScreen(vm, actions)
+                1 -> NetworkScreen(vm, actions)
                 2 -> EventsScreen(vm)
                 3 -> RulesScreen(vm)
-                else -> SettingsScreen(vm, onRequestShizuku)
+                else -> SettingsScreen(vm, actions)
             }
         }
     }

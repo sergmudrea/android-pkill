@@ -44,10 +44,44 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
+private enum class NetMode(val ru: String) { CONNS("соединения"), TRAFFIC("трафик"), DNS("DNS") }
+
 private enum class NetFilter(val ru: String) { REMOTE("внешние"), LISTEN("слушают порт"), ALL("все") }
 
 @Composable
-fun NetworkScreen(vm: MainViewModel) {
+fun NetworkScreen(vm: MainViewModel, actions: UiActions) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val backend by vm.backend.collectAsStateWithLifecycle()
+    var mode by rememberSaveable { mutableStateOf(if (backend == null) NetMode.DNS else NetMode.CONNS) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            NetMode.entries.forEach { m -> FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.ru) }) }
+        }
+        when (mode) {
+            NetMode.CONNS -> if (backend == null) {
+                Text(
+                    "Список соединений по процессам — с root или Shizuku. Без них: вкладки «трафик» и «DNS» " +
+                        "или полный захват через PCAPdroid.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
+                OutlinedButton(onClick = { actions.pcapdroid(null) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("Захват всех пакетов (PCAPdroid)")
+                }
+            } else {
+                ConnectionsPanel(vm)
+            }
+            NetMode.TRAFFIC -> TrafficPanel(vm, actions)
+            NetMode.DNS -> DnsPanel(vm, actions)
+        }
+    }
+}
+
+@Composable
+private fun ConnectionsPanel(vm: MainViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var live by rememberSaveable { mutableStateOf(true) }
     var filter by rememberSaveable { mutableStateOf(NetFilter.REMOTE) }
@@ -112,7 +146,7 @@ fun NetworkScreen(vm: MainViewModel) {
                         Text(
                             buildString {
                                 append("${c.proto} ${c.local} → ${c.remote}  ${c.state}")
-                                hosts[c.remoteIp]?.let { append("\n= $it") }
+                                (hosts[c.remoteIp] ?: io.github.sergmudrea.pkill.net.DnsLog.hostFor(c.remoteIp))?.let { append("\n= $it") }
                                 traffic?.let { append("\n↓ ${fmtBytes(it.rxBytes)} ↑ ${fmtBytes(it.txBytes)} (весь uid)") }
                             },
                             fontFamily = FontFamily.Monospace,

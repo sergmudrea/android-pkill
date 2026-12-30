@@ -98,6 +98,16 @@ object EventParser {
         "am_low_memory" -> "мало памяти"
         "boot_progress_enable_screen" -> "загрузка"
         "net" -> "сеть"
+        "dns" -> "DNS"
+        "u_open" -> "открыто приложение"
+        "u_fgs_start" -> "фоновая служба запущена"
+        "u_fgs_stop" -> "фоновая служба остановлена"
+        "u_screen_on" -> "экран включён"
+        "u_screen_off" -> "экран выключен"
+        "u_lock" -> "блокировка"
+        "u_unlock" -> "разблокировка"
+        "u_shutdown" -> "выключение"
+        "u_boot" -> "включение телефона"
         "native" -> "нативный"
         else -> type
     }

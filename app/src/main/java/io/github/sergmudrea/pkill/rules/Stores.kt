@@ -115,6 +115,8 @@ data class SettingsState(
     val passive: Boolean = true,
     /** Log new network endpoints (polls /proc/net every 20 s while the monitor runs). */
     val netLog: Boolean = false,
+    /** DNS journal through the local VPN (no root needed); restarted after reboot. */
+    val dnsVpn: Boolean = false,
 )
 
 class Settings(ctx: Context) {
@@ -135,6 +137,7 @@ class Settings(ctx: Context) {
             .putBoolean("protectSystem", n.protectSystem)
             .putBoolean("passive", n.passive)
             .putBoolean("netLog", n.netLog)
+            .putBoolean("dnsVpn", n.dnsVpn)
             .apply()
     }
 
@@ -149,6 +152,7 @@ class Settings(ctx: Context) {
             protectSystem = p.getBoolean("protectSystem", d.protectSystem),
             passive = p.getBoolean("passive", d.passive),
             netLog = p.getBoolean("netLog", d.netLog),
+            dnsVpn = p.getBoolean("dnsVpn", d.dnsVpn),
         )
     }
 

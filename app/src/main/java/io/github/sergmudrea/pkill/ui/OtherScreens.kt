@@ -53,10 +53,13 @@ import kotlin.math.roundToInt
 
 private enum class EvFilter(val ru: String, val tags: Set<String>?) {
     ALL("всё", null),
-    STARTS("запуски", setOf("am_proc_start", "native")),
+    STARTS("запуски", setOf("am_proc_start", "native", "u_fgs_start", "u_fgs_stop")),
     DEATHS("смерти/краши", setOf("am_proc_died", "am_kill", "am_crash", "am_anr", "am_low_memory")),
-    UI("экраны/уведомления", setOf("am_on_resume_called", "wm_on_resume_called", "screen_toggled", "notification_enqueue")),
-    NET("сеть", setOf("net")),
+    UI("экраны/уведомления", setOf(
+        "am_on_resume_called", "wm_on_resume_called", "screen_toggled", "notification_enqueue",
+        "u_open", "u_screen_on", "u_screen_off", "u_lock", "u_unlock", "u_boot", "u_shutdown",
+    )),
+    NET("сеть/DNS", setOf("net", "dns")),
     DECISIONS("решения", emptySet()),
 }
 
@@ -195,7 +198,7 @@ fun RulesScreen(vm: MainViewModel) {
 }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onRequestShizuku: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val backend by vm.backend.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -217,10 +220,28 @@ fun SettingsScreen(vm: MainViewModel, onRequestShizuku: () -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { vm.detect() }) { Text("Проверить доступ") }
-            OutlinedButton(onClick = onRequestShizuku) {
+            OutlinedButton(onClick = actions.requestShizuku) {
                 Text(if (ShizukuBackend.binderAlive()) "Разрешить Shizuku" else "Shizuku не запущен")
             }
         }
+
+        Spacer(Modifier.size(16.dp))
+        Text("Без root", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (ui.usageAccess) "✓ Доступ к истории использования выдан: приложения, время на экране, трафик, события"
+            else "Доступ к истории использования не выдан",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (!ui.usageAccess) OutlinedButton(onClick = actions.openUsageAccess) { Text("Выдать доступ") }
+        val dnsOn by vm.dnsVpnRunning.collectAsStateWithLifecycle()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = dnsOn, onCheckedChange = { if (it) actions.startDnsVpn() else actions.stopDnsVpn() })
+            Text("  DNS-журнал через локальный VPN (какое приложение к какому домену)", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            "Полный захват пакетов без root — через бесплатное приложение PCAPdroid: кнопка «Пакеты» у приложения.",
+            style = MaterialTheme.typography.bodySmall,
+        )
 
         Spacer(Modifier.size(16.dp))
         Text("Режим монитора", style = MaterialTheme.typography.titleMedium)

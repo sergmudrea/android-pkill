@@ -1,5 +1,7 @@
 package io.github.sergmudrea.pkill
 
+import io.github.sergmudrea.pkill.net.DnsPacket
+import io.github.sergmudrea.pkill.net.Ip4
 import io.github.sergmudrea.pkill.proc.EventParser
 import io.github.sergmudrea.pkill.proc.Flag
 import io.github.sergmudrea.pkill.proc.Names
@@ -312,5 +314,36 @@ class ParsersTest {
         assertEquals("service", old.type)
         assertNotNull(EventParser.parse("12-30 01:02:03.456 I/am_proc_start( 1500): [0,4400,10123,com.example.app,service,{com.example.app/.S}]"))
         assertNull(EventParser.parse("1735512345.100 1000 1500 1600 I screen_toggled: 1"))
+    }
+
+    private fun hex(s: String) = s.replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    @Test
+    fun dnsQueryAndAnswer() {
+        // query id=0x1234, 1 question: example.com A IN
+        val q = hex("1234 0100 0001 0000 0000 0000 07 6578616d706c65 03 636f6d 00 0001 0001")
+        val parsed = DnsPacket.parseQuery(q, 0, q.size)!!
+        assertEquals(0x1234, parsed.id)
+        assertEquals("example.com", parsed.name)
+        assertEquals("A", DnsPacket.typeName(parsed.qtype))
+
+        // response: same question + 1 answer with a compression pointer to offset 12
+        val r = hex(
+            "1234 8180 0001 0001 0000 0000 07 6578616d706c65 03 636f6d 00 0001 0001" +
+                "c00c 0001 0001 00000e10 0004 5db8d822",
+        )
+        assertEquals(listOf("93.184.216.34"), DnsPacket.parseAnswers(r, 0, r.size))
+    }
+
+    @Test
+    fun ipv4UdpRoundTrip() {
+        val payload = byteArrayOf(1, 2, 3, 4, 5)
+        val p = Ip4.buildUdp(byteArrayOf(10, 0, 0, 2), byteArrayOf(10, 111, 222.toByte(), 2), 40000, 53, payload, payload.size)
+        assertEquals(0, Ip4.checksum(p, 0, 20)) // valid header checksum sums to zero
+        val u = Ip4.parseUdp(p, p.size)!!
+        assertEquals(40000, u.sport)
+        assertEquals(53, u.dport)
+        assertEquals(5, u.payloadLen)
+        assertEquals(3, p[u.payloadOff + 2].toInt())
     }
 }

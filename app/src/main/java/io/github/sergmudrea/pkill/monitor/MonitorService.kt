@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import io.github.sergmudrea.pkill.Graph
+import io.github.sergmudrea.pkill.net.NoRoot
 import io.github.sergmudrea.pkill.proc.EventParser
 import io.github.sergmudrea.pkill.proc.NetParser
 import io.github.sergmudrea.pkill.proc.ProcParser
@@ -87,9 +88,19 @@ class MonitorService : Service() {
     private suspend fun followLoop() {
         val startedAt = System.currentTimeMillis()
         val tags = EventParser.TAGS.joinToString(" ")
+        var usageFrom = startedAt
         while (currentCoroutineContext().isActive) {
             if (!ensureBackend()) {
-                Notifications.updateMonitor(this, "Нет root/Shizuku — жду доступа")
+                // No root / Shizuku: fall back to Usage access (app opened, foreground services, screen).
+                if (NoRoot.hasUsageAccess(this)) {
+                    Notifications.updateMonitor(this, "Без root: история использования. Режим root/Shizuku включится сам, когда появится доступ")
+                    val now = System.currentTimeMillis()
+                    val evs = runCatching { NoRoot.events(this, usageFrom, now) }.getOrDefault(emptyList())
+                    for (ev in evs) Graph.events.add(LoggedEvent(ev, null, "наблюдение", EventParser.ru(ev.tag)))
+                    if (evs.isNotEmpty()) usageFrom = evs.maxOf { it.timeMs } + 1
+                } else {
+                    Notifications.updateMonitor(this, "Нет доступа: нужен root, Shizuku или «Доступ к истории использования»")
+                }
                 delay(15_000)
                 continue
             }
