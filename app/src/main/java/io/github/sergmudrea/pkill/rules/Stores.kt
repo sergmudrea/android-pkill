@@ -216,13 +216,6 @@ data class SettingsState(
 }
 
 class Settings(ctx: Context) {
-    companion object {
-        /** The saved language, read without touching any enum (texts must be loaded first). */
-        fun savedLanguage(ctx: Context): String = runCatching {
-            val raw = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("json", null)
-            raw?.let { org.json.JSONObject(it).optString("language", "") }?.ifBlank { null }
-        }.getOrNull() ?: SettingsState.DEFAULT_LANGUAGE
-    }
 
     private val p = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(read())
@@ -258,6 +251,12 @@ class Settings(ctx: Context) {
     }
 
     companion object {
+        /** The saved language, read without touching any enum (texts must be loaded first). */
+        fun savedLanguage(ctx: Context): String = runCatching {
+            val raw = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("json", null)
+            raw?.let { org.json.JSONObject(it).optString("language", "") }?.ifBlank { null }
+        }.getOrNull() ?: SettingsState.DEFAULT_LANGUAGE
+
         fun toJson(s: SettingsState): JSONObject = JSONObject()
             .put("backendPref", s.backendPref.name)
             .put("monitorEnabled", s.monitorEnabled)
