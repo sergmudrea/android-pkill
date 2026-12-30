@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.sergmudrea.pkill"
         minSdk = 23
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.0.0"
+        versionCode = 20
+        versionName = "2.0.1"
         // Conscrypt (TLS for adb pairing) ships native code: keep only real phone ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -33,12 +33,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Same fixed key as release, so the debug APK installs over the release one and back.
+            signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
+        }
         release {
             // R8 shrinks the APK and the app's RAM footprint (fewer classes loaded).
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Self-signed with the debug key so CI can publish an installable APK.
+            // Fixed key from CI secrets (debug key as a fallback for local builds).
             signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
     }
