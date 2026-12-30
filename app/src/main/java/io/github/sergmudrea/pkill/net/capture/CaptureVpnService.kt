@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.net.capture
 
+import io.github.sergmudrea.pkill.tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -108,7 +109,7 @@ class CaptureVpnService : VpnService() {
     private fun start(app: String?) {
         if (running) return
         val b = Builder()
-            .setSession("android-pkill: захват пакетов")
+            .setSession(tr("capvpn.001"))
             .setMtu(MTU)
             .addAddress(ADDR, 32)
             .addRoute("0.0.0.0", 0)
@@ -118,7 +119,7 @@ class CaptureVpnService : VpnService() {
         if (app != null) runCatching { b.addAllowedApplication(app) } else runCatching { b.addDisallowedApplication(packageName) }
         val fd = runCatching { b.establish() }.getOrNull()
         if (fd == null) {
-            ActionLog.add("CAPTURE", "не удалось включить VPN (нет согласия или работает другой VPN)")
+            ActionLog.add("CAPTURE", tr("capvpn.002"))
             stopSelf()
             return
         }
@@ -130,7 +131,7 @@ class CaptureVpnService : VpnService() {
         active.value = true
         running = true
         startForegroundNotice(app)
-        ActionLog.add("CAPTURE", "захват запущен: ${app ?: "все приложения"}")
+        ActionLog.add("CAPTURE", tr("capvpn.003", app ?: tr("main.013")))
         thread(name = "cap-read", isDaemon = true) { readLoop(fd) }
         thread(name = "cap-net", isDaemon = true) { netLoop() }
     }
@@ -146,13 +147,13 @@ class CaptureVpnService : VpnService() {
         CaptureStore.end()
         active.value = false
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-        ActionLog.add("CAPTURE", "захват остановлен: пакетов ${CaptureStore.totalPackets}")
+        ActionLog.add("CAPTURE", tr("capvpn.004", CaptureStore.totalPackets))
     }
 
     private fun startForegroundNotice(app: String?) {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
-            nm?.createNotificationChannel(NotificationChannel(CH, "Захват пакетов", NotificationManager.IMPORTANCE_LOW))
+            nm?.createNotificationChannel(NotificationChannel(CH, tr("capvpn.005"), NotificationManager.IMPORTANCE_LOW))
         }
         val stopPi = PendingIntent.getService(
             this, 9, Intent(this, CaptureVpnService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
@@ -160,11 +161,11 @@ class CaptureVpnService : VpnService() {
         val openPi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n: Notification = NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Идёт захват пакетов")
-            .setContentText(app ?: "все приложения")
+            .setContentTitle(tr("capvpn.006"))
+            .setContentText(app ?: tr("main.013"))
             .setOngoing(true)
             .setContentIntent(openPi)
-            .addAction(0, "Остановить", stopPi)
+            .addAction(0, tr("notif.005"), stopPi)
             .build()
         runCatching {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -219,7 +220,7 @@ class CaptureVpnService : VpnService() {
                 if (now - lastSweep > 10_000) { sweep(now); lastSweep = now }
                 if (now - lastFlush > 2_000) { CaptureStore.flush(); lastFlush = now }
             } catch (e: Exception) {
-                ActionLog.error("CAPTURE", "сбой цикла", e)
+                ActionLog.error("CAPTURE", tr("capvpn.007"), e)
             }
         }
     }

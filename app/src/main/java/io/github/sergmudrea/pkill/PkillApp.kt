@@ -27,6 +27,8 @@ object Graph {
         // Device-protected storage is readable before the first unlock (Direct Boot), so the
         // monitor can start right after LOCKED_BOOT_COMPLETED.
         val store = storeContext(app)
+        // Texts first: enums and everything below already use translated text.
+        I18n.init(app, Settings.savedLanguage(store))
         ActionLog.init(store.filesDir)
         settings = Settings(store)
         rules = RuleStore(File(store.filesDir, "rules.json"))

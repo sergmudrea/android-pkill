@@ -2,6 +2,7 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,16 +53,16 @@ import io.github.sergmudrea.pkill.shell.ShizukuBackend
 import kotlin.math.roundToInt
 
 private enum class EvFilter(val ru: String, val tags: Set<String>?) {
-    ALL("всё", null),
-    STARTS("запуски", setOf("am_proc_start", "native", "u_fgs_start", "u_fgs_stop", "sec_proc_start", "sec_adb")),
-    DEATHS("смерти/краши", setOf("am_proc_died", "am_kill", "am_crash", "am_anr", "am_low_memory")),
-    UI("экраны/уведомления", setOf(
+    ALL(tr("screens.001"), null),
+    STARTS(tr("screens.002"), setOf("am_proc_start", "native", "u_fgs_start", "u_fgs_stop", "sec_proc_start", "sec_adb")),
+    DEATHS(tr("screens.003"), setOf("am_proc_died", "am_kill", "am_crash", "am_anr", "am_low_memory")),
+    UI(tr("screens.004"), setOf(
         "am_on_resume_called", "wm_on_resume_called", "screen_toggled", "notification_enqueue",
         "u_open", "u_screen_on", "u_screen_off", "u_lock", "u_unlock", "u_boot", "u_shutdown",
     )),
-    NET("сеть/DNS", setOf("net", "dns")),
-    AUDIO("Bluetooth/звук", setOf("bt")),
-    DECISIONS("решения", emptySet()),
+    NET(tr("screens.005"), setOf("net", "dns")),
+    AUDIO(tr("events.025"), setOf("bt")),
+    DECISIONS(tr("screens.006"), emptySet()),
 }
 
 @Composable
@@ -88,15 +89,15 @@ fun EventsScreen(vm: MainViewModel) {
         ) {
             Text(
                 when {
-                    !settings.monitorEnabled -> "Монитор выключен — включи переключатель вверху"
-                    settings.passive -> "Пассивный режим: только слушаю · ${items.size}"
-                    else -> "Активный режим: применяю правила · ${items.size}"
+                    !settings.monitorEnabled -> tr("screens.007")
+                    settings.passive -> tr("screens.008", items.size)
+                    else -> tr("screens.009", items.size)
                 },
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
             )
-            TextButton(onClick = { vm.showBootLog() }) { Text("Загрузка") }
-            TextButton(onClick = { vm.clearLog() }) { Text("Очистить") }
+            TextButton(onClick = { vm.showBootLog() }) { Text(tr("screens.010")) }
+            TextButton(onClick = { vm.clearLog() }) { Text(tr("noroot.023")) }
         }
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -139,12 +140,12 @@ fun EventsScreen(vm: MainViewModel) {
             title = { Text(key) },
             text = {
                 Column {
-                    Text("Что делать при следующих запусках?", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("screens.011"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.size(8.dp))
                     PolicyChips(rules[key]?.policy, allowNone = true) { vm.setRule(key, it) }
                 }
             },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Готово") } },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text(tr("screens.012")) } },
         )
     }
 }
@@ -162,16 +163,16 @@ fun RulesScreen(vm: MainViewModel) {
         ) {
             OutlinedTextField(
                 value = newKey, onValueChange = { newKey = it.trim() },
-                label = { Text("пакет, процесс или бинарь") },
+                label = { Text(tr("screens.013")) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             Button(onClick = { vm.setRule(newKey, Policy.ASK); newKey = "" }, enabled = newKey.isNotBlank()) {
-                Text("Добавить")
+                Text(tr("screens.014"))
             }
         }
         Text(
-            "Пакет (com.foo) — все его процессы; com.foo:push — один процесс; имя без точки — нативный бинарь (только root).",
+            tr("screens.015"),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
@@ -180,13 +181,13 @@ fun RulesScreen(vm: MainViewModel) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(r.key, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        IconButton(onClick = { vm.setRule(r.key, null) }) { Icon(Icons.Default.Delete, "удалить") }
+                        IconButton(onClick = { vm.setRule(r.key, null) }) { Icon(Icons.Default.Delete, tr("screens.016")) }
                     }
                     PolicyChips(r.policy, allowNone = false) { vm.setRule(r.key, it) }
                     if (r.key.contains('.')) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(checked = r.harden, onCheckedChange = { vm.setHarden(r.key, it) })
-                            Text("  жёстко: без фона и автозапуска", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("screens.017"), style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.weight(1f))
                             TextButton(onClick = { vm.setAppEnabled(r.key, true) }) { Text("pm enable") }
                         }
@@ -210,7 +211,7 @@ fun DeviceOwnerSection(vm: MainViewModel) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "Дополнительно: владелец устройства " + if (ui.owner) "✓" else "",
+            tr("screens.018") + if (ui.owner) "✓" else "",
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
@@ -218,55 +219,47 @@ fun DeviceOwnerSection(vm: MainViewModel) {
     }
     if (!expanded) return
     Text(
-        "Режим корпоративных приложений (MDM). Без root даёт системные журналы Android: каждый запуск " +
-            "процесса (с хешем APK), каждую команду adb, каждый DNS-запрос и каждое соединение всех приложений; " +
-            "а также полную приостановку приложения — его нельзя запустить вообще.",
+        tr("screens.019"),
         style = MaterialTheme.typography.bodySmall,
     )
     if (ui.owner) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = ui.ownerLogging, onCheckedChange = { vm.setOwnerLogging(it) })
-            Text("  Системные журналы: процессы и сеть", style = MaterialTheme.typography.bodyMedium)
+            Text(tr("screens.020"), style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            "Android отдаёт журналы пачками (сеть — по мере накопления, процессы — примерно раз в пару часов " +
-                "или при заполнении буфера), они появятся во вкладке «Журнал».",
+            tr("screens.021"),
             style = MaterialTheme.typography.bodySmall,
         )
-        TextButton(onClick = { confirmClear = true }) { Text("Снять «владельца устройства»") }
+        TextButton(onClick = { confirmClear = true }) { Text(tr("screens.022")) }
     } else {
         Text(
-            "Как включить: нужен доступ adb (встроенный adb, Shizuku или root). Android разрешает назначить " +
-                "владельца, только когда на телефоне нет ни одного аккаунта: в Настройки → Учётные записи временно " +
-                "удали Google, Samsung и остальные, нажми «Назначить», потом добавь аккаунты обратно.",
+            tr("screens.023"),
             style = MaterialTheme.typography.bodySmall,
         )
-        OutlinedButton(onClick = { confirmSet = true }) { Text("Назначить владельцем устройства") }
+        OutlinedButton(onClick = { confirmSet = true }) { Text(tr("screens.024")) }
     }
 
     if (confirmSet) {
         AlertDialog(
             onDismissRequest = { confirmSet = false },
-            title = { Text("Назначить android-pkill владельцем устройства?") },
+            title = { Text(tr("screens.025")) },
             text = {
                 Text(
-                    "• Сначала удали все аккаунты (Google, Samsung и др.), иначе Android откажет.\n" +
-                        "• Снять режим можно здесь же кнопкой «Снять» или сбросом к заводским настройкам.\n" +
-                        "• Пока режим включён, android-pkill нельзя удалить обычным способом — сначала «Снять».\n" +
-                        "• Knox не срабатывает, гарантия и Samsung Pay не затрагиваются.",
+                    tr("screens.026"),
                 )
             },
-            confirmButton = { TextButton(onClick = { confirmSet = false; vm.becomeOwner() }) { Text("Назначить") } },
-            dismissButton = { TextButton(onClick = { confirmSet = false }) { Text("Отмена") } },
+            confirmButton = { TextButton(onClick = { confirmSet = false; vm.becomeOwner() }) { Text(tr("screens.027")) } },
+            dismissButton = { TextButton(onClick = { confirmSet = false }) { Text(tr("screens.028")) } },
         )
     }
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Снять «владельца устройства»?") },
-            text = { Text("Системные журналы выключатся, приостановленные приложения снова станут доступны. Вернуть режим можно только снова без аккаунтов.") },
-            confirmButton = { TextButton(onClick = { confirmClear = false; vm.releaseOwner() }) { Text("Снять") } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } },
+            title = { Text(tr("screens.029")) },
+            text = { Text(tr("screens.030")) },
+            confirmButton = { TextButton(onClick = { confirmClear = false; vm.releaseOwner() }) { Text(tr("screens.031")) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(tr("screens.028")) } },
         )
     }
 }

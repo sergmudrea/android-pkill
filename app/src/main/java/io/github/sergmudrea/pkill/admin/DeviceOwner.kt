@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.admin
 
+import io.github.sergmudrea.pkill.tr
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.app.admin.DnsEvent
@@ -109,17 +110,17 @@ object DeviceOwner {
                     e.timeNanos / 1_000_000, 0, -1, 2000, "adb shell", "sec_adb", d?.toString() ?: "", "sec_adb",
                 )
                 SecurityLog.TAG_ADB_SHELL_INTERACTIVE -> StartEvent(
-                    e.timeNanos / 1_000_000, 0, -1, 2000, "adb shell", "sec_adb", "интерактивная сессия", "sec_adb",
+                    e.timeNanos / 1_000_000, 0, -1, 2000, "adb shell", "sec_adb", tr("owner.001"), "sec_adb",
                 )
                 SecurityLog.TAG_KEYGUARD_DISMISSED -> StartEvent(
-                    e.timeNanos / 1_000_000, 0, -1, -1, "android", "u_unlock", "экран разблокирован", "u_unlock",
+                    e.timeNanos / 1_000_000, 0, -1, -1, "android", "u_unlock", tr("owner.002"), "u_unlock",
                 )
                 SecurityLog.TAG_MEDIA_MOUNT -> StartEvent(
-                    e.timeNanos / 1_000_000, 0, -1, -1, "storage", "sec_media", "подключён носитель: ${arr?.getOrNull(0)}", "sec_media",
+                    e.timeNanos / 1_000_000, 0, -1, -1, "storage", "sec_media", tr("owner.003", arr?.getOrNull(0)), "sec_media",
                 )
                 else -> null
             }
-            if (ev != null) Graph.events.add(LoggedEvent(ev, null, "наблюдение", "журнал безопасности Android"))
+            if (ev != null) Graph.events.add(LoggedEvent(ev, null, tr("owner.004"), tr("owner.005")))
         }
     }
 
@@ -142,7 +143,7 @@ object DeviceOwner {
                                 (e.inetAddress?.hostAddress?.let { ip -> DnsLog.hostFor(ip)?.let { " ($it)" } } ?: ""),
                             "net",
                         ),
-                        null, "наблюдение", "сетевой журнал Android",
+                        null, tr("owner.004"), tr("owner.006"),
                     ),
                 )
             }

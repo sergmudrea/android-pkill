@@ -2,6 +2,7 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,9 +41,9 @@ import io.github.sergmudrea.pkill.proc.fmtBytes
 private fun fmtDuration(ms: Long): String {
     val m = ms / 60_000
     return when {
-        m >= 60 -> "${m / 60} ч ${m % 60} мин"
-        m > 0 -> "$m мин"
-        ms > 0 -> "<1 мин"
+        m >= 60 -> tr("noroot.001", m / 60, m % 60)
+        m > 0 -> tr("noroot.002", m)
+        ms > 0 -> tr("noroot.003")
         else -> "—"
     }
 }
@@ -51,30 +52,24 @@ private fun fmtDuration(ms: Long): String {
 fun UsageAccessCard(actions: UiActions) {
     Card(Modifier.fillMaxWidth().padding(12.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text("Режим без root", style = MaterialTheme.typography.titleMedium)
+            Text(tr("noroot.004"), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Без root и Shizuku можно видеть, какие приложения работали, сколько были на экране " +
-                    "и сколько трафика потратили. Для этого нужно одно системное разрешение: " +
-                    "«Доступ к истории использования».",
+                tr("noroot.005"),
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.size(8.dp))
-            Button(onClick = actions.openUsageAccess) { Text("Выдать доступ") }
+            Button(onClick = actions.openUsageAccess) { Text(tr("noroot.006")) }
             Text(
-                "В открывшемся списке найди android-pkill и включи переключатель, потом вернись назад.",
+                tr("noroot.007"),
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.size(6.dp))
             Text(
-                "Переключатель серый и пишет «Контролируется настройками с ограниченным доступом»? Это защита Android " +
-                    "для программ не из Google Play. Нажми «Закрыть», затем: Настройки → Приложения → android-pkill → ⋮ " +
-                    "(справа вверху) → «Разрешить ограниченные настройки» → подтверди. Пункта нет — выключи Samsung " +
-                    "«Автоблокировщик» (Безопасность и конфиденциальность). Проще всего: настрой встроенный adb — " +
-                    "программа выдаст себе этот доступ сама.",
+                tr("noroot.008"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = { actions.openAppSettings("io.github.sergmudrea.pkill") }) { Text("Открыть настройки android-pkill") }
+            OutlinedButton(onClick = { actions.openAppSettings("io.github.sergmudrea.pkill") }) { Text(tr("noroot.009")) }
         }
     }
 }
@@ -96,11 +91,11 @@ fun AppsPanel(vm: MainViewModel, actions: UiActions) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Без root: приложения за 24 часа (${ui.apps.size}) — по трафику",
+                tr("noroot.010", ui.apps.size),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
             )
-            TextButton(onClick = { vm.refreshApps() }) { Text("Обновить") }
+            TextButton(onClick = { vm.refreshApps() }) { Text(tr("guide.011")) }
         }
         if (ui.appsBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.fillMaxSize()) {
@@ -111,9 +106,9 @@ fun AppsPanel(vm: MainViewModel, actions: UiActions) {
                         Text(
                             buildString {
                                 append(a.pkg)
-                                append("\n↓ ${fmtBytes(a.rxBytes)} ↑ ${fmtBytes(a.txBytes)} · на экране ${fmtDuration(a.foregroundMs)}")
+                                append(tr("noroot.011", fmtBytes(a.rxBytes), fmtBytes(a.txBytes), fmtDuration(a.foregroundMs)))
                                 if (a.lastUsed > 0) append(" · ${fmtTime(a.lastUsed)}")
-                                rules[a.pkg]?.let { append("\nправило: ${it.policy.ru}") }
+                                rules[a.pkg]?.let { append(tr("noroot.012", it.policy.ru)) }
                             },
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -133,27 +128,26 @@ fun AppsPanel(vm: MainViewModel, actions: UiActions) {
                 Column {
                     Text(a.pkg, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.size(8.dp))
-                    Text("Правило запуска (применяется, когда есть root или Shizuku):", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("noroot.013"), style = MaterialTheme.typography.bodySmall)
                     PolicyChips(rules[a.pkg]?.policy, allowNone = true) { vm.setRule(a.pkg, it) }
                     Spacer(Modifier.size(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { actions.pcapdroid(a.pkg) }) { Text("Пакеты") }
-                        OutlinedButton(onClick = { actions.openAppSettings(a.pkg) }) { Text("Остановить…") }
+                        OutlinedButton(onClick = { actions.pcapdroid(a.pkg) }) { Text(tr("noroot.014")) }
+                        OutlinedButton(onClick = { actions.openAppSettings(a.pkg) }) { Text(tr("noroot.015")) }
                     }
                     if (ui.owner) {
                         var susp by remember(a.pkg) { mutableStateOf(vm.isSuspended(a.pkg)) }
                         OutlinedButton(onClick = { vm.suspendApp(a.pkg, !susp); susp = vm.isSuspended(a.pkg) }) {
-                            Text(if (susp) "Вернуть приложение" else "Приостановить совсем")
+                            Text(if (susp) tr("noroot.016") else tr("noroot.017"))
                         }
                     }
                     Text(
-                        "«Пакеты» — захват трафика этого приложения встроенным сниффером (Сеть → пакеты). " +
-                            "«Остановить…» открывает системную карточку, там кнопка «Остановить».",
+                        tr("noroot.018"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Закрыть") } },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text(tr("app.012")) } },
         )
     }
 }
@@ -168,8 +162,8 @@ fun TrafficPanel(vm: MainViewModel, actions: UiActions) {
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Трафик за 24 ч, Wi-Fi + мобильный", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            TextButton(onClick = { vm.refreshApps() }) { Text("Обновить") }
+            Text(tr("noroot.019"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = { vm.refreshApps() }) { Text(tr("guide.011")) }
         }
         if (ui.appsBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val list = ui.apps.filter { it.rxBytes + it.txBytes > 0 }
@@ -199,21 +193,17 @@ fun DnsPanel(vm: MainViewModel, actions: UiActions) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (running) {
-                OutlinedButton(onClick = actions.stopDnsVpn) { Text("Выключить") }
-                Text("DNS-журнал работает", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(onClick = actions.stopDnsVpn) { Text(tr("noroot.020")) }
+                Text(tr("noroot.021"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             } else {
-                Button(onClick = actions.startDnsVpn) { Text("Включить DNS-журнал") }
+                Button(onClick = actions.startDnsVpn) { Text(tr("noroot.022")) }
                 Spacer(Modifier.weight(1f))
             }
-            TextButton(onClick = { vm.clearDns() }) { Text("Очистить") }
+            TextButton(onClick = { vm.clearDns() }) { Text(tr("noroot.023")) }
         }
         if (!running && items.isEmpty()) {
             Text(
-                "Показывает, к каким доменам обращается каждое приложение и какие IP получает. " +
-                    "Работает без root: Android поднимет локальный VPN (значок ключа), через него идут " +
-                    "только DNS-запросы, остальной трафик — напрямую. Одновременно может работать только " +
-                    "один VPN. Если в настройках включён «Частный DNS» с конкретным сервером, запросы идут " +
-                    "в обход — поставь «Автоматически».",
+                tr("noroot.024"),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(12.dp),
             )

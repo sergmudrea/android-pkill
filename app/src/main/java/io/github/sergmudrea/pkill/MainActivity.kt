@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
     private val shizukuResult = Shizuku.OnRequestPermissionResultListener { _, result ->
-        if (result == PackageManager.PERMISSION_GRANTED) vm.detect() else vm.toast("Shizuku: доступ не выдан")
+        if (result == PackageManager.PERMISSION_GRANTED) vm.detect() else vm.toast(tr("main.001"))
     }
 
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -36,20 +36,20 @@ class MainActivity : ComponentActivity() {
             // re-register the receiver so it starts getting Bluetooth broadcasts
             io.github.sergmudrea.pkill.monitor.AudioWatch.stop()
             io.github.sergmudrea.pkill.monitor.AudioWatch.start(this)
-            vm.toast("Bluetooth и звук теперь пишутся в журнал (когда монитор включён)")
+            vm.toast(tr("main.002"))
         } else {
-            vm.toast("Без разрешения журнал не увидит события наушников")
+            vm.toast(tr("main.003"))
         }
         vm.refreshChecks()
     }
 
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == RESULT_OK) launchDnsVpn() else vm.toast("VPN не разрешён — DNS-журнал не запущен")
+        if (it.resultCode == RESULT_OK) launchDnsVpn() else vm.toast(tr("main.004"))
     }
 
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) writeText(uri, io.github.sergmudrea.pkill.maint.Maintenance.backup(), "Копия сохранена")
+        if (uri != null) writeText(uri, io.github.sergmudrea.pkill.maint.Maintenance.backup(), tr("main.005"))
     }
 
     private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -58,17 +58,41 @@ class MainActivity : ComponentActivity() {
             val text = contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
             vm.toast(io.github.sergmudrea.pkill.maint.Maintenance.restore(text))
             vm.detect()
-        }.onFailure { vm.toast("Не удалось восстановить: ${it.message}") }
+        }.onFailure { vm.toast(tr("main.006", it.message)) }
     }
 
     private val saveJournal = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) writeText(uri, Graph.events.asText { io.github.sergmudrea.pkill.ui.fmtTime(it) }, "Журнал сохранён")
+        if (uri != null) writeText(uri, Graph.events.asText { io.github.sergmudrea.pkill.ui.fmtTime(it) }, tr("main.007"))
+    }
+
+    private var exportLang = io.github.sergmudrea.pkill.I18n.MAIN
+
+    private val saveTranslation = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) writeText(uri, io.github.sergmudrea.pkill.I18n.template(this, exportLang), tr("lang.saved"))
+    }
+
+    private val openTranslation = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val text = contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+            val lang = io.github.sergmudrea.pkill.I18n.import(this, text)
+            vm.languageImported(lang)
+        }.onFailure { vm.toast(tr("lang.bad_file", it.message)) }
+    }
+
+    private fun restart() {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)!!
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        startActivity(intent)
+        finishAffinity()
+        // A fresh process re-reads every text in the new language.
+        Runtime.getRuntime().exit(0)
     }
 
     private fun writeText(uri: Uri, text: String, ok: String) {
         runCatching { contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(text) } }
             .onSuccess { vm.toast(ok) }
-            .onFailure { vm.toast("Не удалось сохранить: ${it.message}") }
+            .onFailure { vm.toast(tr("main.008", it.message)) }
     }
 
     private fun requestNotifications() {
@@ -107,7 +131,7 @@ class MainActivity : ComponentActivity() {
     private fun copyText(text: String) {
         val cm = getSystemService(android.content.ClipboardManager::class.java)
         cm?.setPrimaryClip(android.content.ClipData.newPlainText("android-pkill", text))
-        vm.toast("Скопировано")
+        vm.toast(tr("main.009"))
     }
 
     private val actions by lazy {
@@ -128,6 +152,12 @@ class MainActivity : ComponentActivity() {
             exportJournal = { saveJournal.launch("android-pkill-journal.txt") },
             copyText = ::copyText,
             openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+            exportTranslation = { code ->
+                exportLang = code
+                saveTranslation.launch("android-pkill-$code.json")
+            },
+            importTranslation = { openTranslation.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            restartApp = { restart() },
             requestBluetooth = {
                 if (Build.VERSION.SDK_INT >= 31) btPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
             },
@@ -155,7 +185,7 @@ class MainActivity : ComponentActivity() {
 
     private fun requestShizuku() {
         if (!ShizukuBackend.binderAlive()) {
-            vm.toast("Shizuku не запущен: установи Shizuku и запусти его (отладка по Wi-Fi или root)")
+            vm.toast(tr("main.010"))
             return
         }
         if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) vm.detect()
@@ -189,14 +219,14 @@ class MainActivity : ComponentActivity() {
     private var pendingCapture: String? = null
 
     private val captureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == RESULT_OK) launchCapture(pendingCapture) else vm.toast("VPN не разрешён — захват не начат")
+        if (it.resultCode == RESULT_OK) launchCapture(pendingCapture) else vm.toast(tr("main.011"))
     }
 
     /** Own sniffer: local VPN capture; [pkg] = only this app, null = all apps. */
     private fun startCapture(pkg: String?) {
         if (DnsVpnService.running.value) {
             startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
-            vm.toast("DNS-журнал выключен на время захвата (одновременно работает только один VPN)")
+            vm.toast(tr("main.012"))
         }
         pendingCapture = pkg
         val consent = VpnService.prepare(this)
@@ -204,11 +234,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchCapture(pkg: String?) {
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "старт захвата: ${pkg ?: "все приложения"}")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("main.014", pkg ?: tr("main.013")))
         val i = Intent(this, io.github.sergmudrea.pkill.net.capture.CaptureVpnService::class.java)
         if (pkg != null) i.putExtra(io.github.sergmudrea.pkill.net.capture.CaptureVpnService.EXTRA_APP, pkg)
         startService(i)
-        vm.toast("Захват идёт: Сеть → пакеты. Остановить — там же или в уведомлении")
+        vm.toast(tr("main.015"))
     }
 
     private fun stopCapture() {
@@ -224,14 +254,14 @@ class MainActivity : ComponentActivity() {
         io.github.sergmudrea.pkill.net.capture.CaptureStore.flush()
         runCatching {
             contentResolver.openOutputStream(uri)!!.use { o -> src.inputStream().use { it.copyTo(o) } }
-        }.onSuccess { vm.toast("pcap сохранён — открой в Wireshark") }.onFailure { vm.toast("Не удалось сохранить: ${it.message}") }
+        }.onSuccess { vm.toast(tr("main.016")) }.onFailure { vm.toast(tr("main.008", it.message)) }
     }
 
     private fun startAdbPairing() {
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "кнопка «Сопряжение» adb")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("main.017"))
         io.github.sergmudrea.pkill.shell.AdbPairing.start(this)
         runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-            .onFailure { vm.toast("Включи Параметры разработчика: 7 раз нажми «Номер сборки»") }
+            .onFailure { vm.toast(tr("main.018")) }
     }
 
     private fun openAppSettings(pkg: String) {

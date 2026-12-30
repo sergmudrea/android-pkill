@@ -29,7 +29,7 @@ object ActionLog {
                 if (lines.size > MAX_LINES) f.writeText(lines.takeLast(MAX_LINES).joinToString("\n", postfix = "\n"))
             }
         }
-        add("APP", "старт: ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+        add("APP", tr("log.001", BuildConfig.VERSION_NAME, Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT))
     }
 
     @Synchronized
@@ -40,7 +40,7 @@ object ActionLog {
     }
 
     fun error(tag: String, text: String, t: Throwable? = null) {
-        add(tag, "ОШИБКА: $text" + (t?.let { " — ${it.javaClass.simpleName}: ${it.message}" } ?: ""))
+        add(tag, tr("log.002", text) + (t?.let { " — ${it.javaClass.simpleName}: ${it.message}" } ?: ""))
     }
 
     fun crash(t: Throwable) {
@@ -52,12 +52,12 @@ object ActionLog {
     }
 
     @Synchronized
-    fun text(): String = runCatching { file?.readText() }.getOrNull().orEmpty().ifBlank { "журнал действий пуст" }
+    fun text(): String = runCatching { file?.readText() }.getOrNull().orEmpty().ifBlank { tr("log.003") }
 
     @Synchronized
     fun clear() {
         runCatching { file?.writeText("") }
-        add("APP", "журнал действий очищен")
+        add("APP", tr("log.004"))
     }
 
     /** One-line summary of a script for the log: first meaningful line, not the whole script. */
@@ -65,5 +65,5 @@ object ActionLog {
         .map { it.trim() }
         .firstOrNull { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("echo @@") && !it.startsWith("MAX=") && !it.startsWith("FD=") }
         ?.take(160)
-        .orEmpty() + if (script.count { it == '\n' } > 2) " …(${script.count { it == '\n' }} строк)" else ""
+        .orEmpty() + if (script.count { it == '\n' } > 2) tr("log.005", script.count { it == '\n' }) else ""
 }

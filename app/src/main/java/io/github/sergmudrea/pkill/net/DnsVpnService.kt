@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.net
 
+import io.github.sergmudrea.pkill.tr
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -66,7 +67,7 @@ object DnsLog {
                     LoggedEvent(
                         StartEvent(e.time, 0, -1, e.uid, e.app, "dns",
                             "${e.domain} → ${e.ips.joinToString(", ").ifBlank { e.qtype }}", "dns"),
-                        null, "наблюдение", "DNS-запрос",
+                        null, tr("owner.004"), tr("dns.001"),
                     ),
                 )
             }
@@ -226,7 +227,7 @@ class DnsVpnService : VpnService() {
         val running = MutableStateFlow(false)
 
         fun appName(ctx: Context, uid: Int): String = when {
-            uid < 0 -> "система (DNS)"
+            uid < 0 -> tr("dns.002")
             uid == 0 -> "root"
             uid == 1000 -> "system"
             else -> runCatching { ctx.packageManager.getNameForUid(uid) }.getOrNull() ?: "uid $uid"

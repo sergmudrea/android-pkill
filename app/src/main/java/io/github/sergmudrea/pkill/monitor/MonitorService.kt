@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.monitor
 
+import io.github.sergmudrea.pkill.tr
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -51,7 +52,7 @@ class MonitorService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val n = Notifications.monitor(this, "Запуск…")
+        val n = Notifications.monitor(this, tr("monitor.001"))
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifications.ID_MONITOR, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -83,8 +84,8 @@ class MonitorService : Service() {
 
     private fun status(): String {
         val s = Graph.settings.state.value
-        val mode = if (s.passive) "пассивно слушает" else "применяет правила"
-        return "${ShellManager.type.label}, $mode. Правил: ${Graph.rules.rules.value.size}"
+        val mode = if (s.passive) tr("monitor.002") else tr("monitor.003")
+        return tr("monitor.004", ShellManager.type.label, mode, Graph.rules.rules.value.size)
     }
 
     private suspend fun followLoop() {
@@ -95,13 +96,13 @@ class MonitorService : Service() {
             if (!ensureBackend()) {
                 // No root / Shizuku: fall back to Usage access (app opened, foreground services, screen).
                 if (NoRoot.hasUsageAccess(this)) {
-                    Notifications.updateMonitor(this, "Без root: история использования. Режим root/Shizuku включится сам, когда появится доступ")
+                    Notifications.updateMonitor(this, tr("monitor.005"))
                     val now = System.currentTimeMillis()
                     val evs = runCatching { NoRoot.events(this, usageFrom, now) }.getOrDefault(emptyList())
-                    for (ev in evs) Graph.events.add(LoggedEvent(ev, null, "наблюдение", EventParser.ru(ev.tag)))
+                    for (ev in evs) Graph.events.add(LoggedEvent(ev, null, tr("owner.004"), EventParser.ru(ev.tag)))
                     if (evs.isNotEmpty()) usageFrom = evs.maxOf { it.timeMs } + 1
                 } else {
-                    Notifications.updateMonitor(this, "Нет доступа: нужен root, Shizuku или «Доступ к истории использования»")
+                    Notifications.updateMonitor(this, tr("monitor.006"))
                 }
                 delay(15_000)
                 continue
@@ -131,7 +132,7 @@ class MonitorService : Service() {
 
     private suspend fun handle(ev: StartEvent) {
         if (ev.tag != "am_proc_start") {
-            Graph.events.add(LoggedEvent(ev, null, "наблюдение", EventParser.ru(ev.tag)))
+            Graph.events.add(LoggedEvent(ev, null, tr("owner.004"), EventParser.ru(ev.tag)))
             return
         }
         val s = Graph.settings.state.value
@@ -140,16 +141,16 @@ class MonitorService : Service() {
             protectedPkgs, TempAllow.active(),
         )
         if (s.passive) {
-            val would = if (d.policy == Policy.ALLOW) "" else " (в активном режиме: ${d.policy.ru})"
-            Graph.events.add(LoggedEvent(ev, null, "наблюдение$would", d.reason))
+            val would = if (d.policy == Policy.ALLOW) "" else tr("monitor.007", d.policy.ru)
+            Graph.events.add(LoggedEvent(ev, null, tr("monitor.008", would), d.reason))
             return
         }
         val action = when (d.policy) {
-            Policy.ALLOW -> "разрешено"
-            Policy.DENY -> if (Enforcer.deny(ev.pid, ev.process).ok) "убит" else "не удалось убить"
+            Policy.ALLOW -> tr("monitor.009")
+            Policy.DENY -> if (Enforcer.deny(ev.pid, ev.process).ok) tr("asker.003") else tr("monitor.010")
             Policy.ASK -> {
                 Asker.ask(this, ev, s.askTimeoutSec, s.askFallback)
-                "ждёт решения"
+                tr("monitor.011")
             }
         }
         if (d.policy == Policy.DENY) {
@@ -175,15 +176,15 @@ class MonitorService : Service() {
                 val uid = t.getOrNull(1)?.toIntOrNull() ?: -1
                 val name = t.getOrNull(2)?.substringBefore(' ')?.substringAfterLast('/') ?: continue
                 val rule = native[name] ?: continue
-                val ev = StartEvent(System.currentTimeMillis(), 0, pid, uid, name, "native", "обнаружен обходом ps", "native")
+                val ev = StartEvent(System.currentTimeMillis(), 0, pid, uid, name, "native", tr("monitor.012"), "native")
                 when (rule.policy) {
                     Policy.DENY -> {
                         val ok = Enforcer.signal(pid, Sig.KILL).ok
-                        Graph.events.add(LoggedEvent(ev, Policy.DENY, if (ok) "убит" else "не удалось убить", "правило процесса"))
+                        Graph.events.add(LoggedEvent(ev, Policy.DENY, if (ok) tr("asker.003") else tr("monitor.010"), tr("monitor.013")))
                     }
                     Policy.ASK -> if (asked.add(pid)) {
                         Asker.ask(this, ev, s.askTimeoutSec, s.askFallback)
-                        Graph.events.add(LoggedEvent(ev, Policy.ASK, "ждёт решения", "правило процесса"))
+                        Graph.events.add(LoggedEvent(ev, Policy.ASK, tr("monitor.011"), tr("monitor.013")))
                     }
                     Policy.ALLOW -> Unit
                 }
@@ -214,7 +215,7 @@ class MonitorService : Service() {
                     Graph.events.add(
                         LoggedEvent(
                             StartEvent(System.currentTimeMillis(), 0, -1, c.uid, who, "net", "${c.proto} → ${c.remote} ${c.state}", "net"),
-                            null, "наблюдение", "новое сетевое соединение",
+                            null, tr("owner.004"), tr("monitor.014"),
                         ),
                     )
                 }

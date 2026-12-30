@@ -2,6 +2,7 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +45,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
-private enum class NetMode(val ru: String) { CONNS("соединения"), PACKETS("пакеты"), TRAFFIC("трафик"), DNS("DNS") }
+private enum class NetMode(val ru: String) { CONNS(tr("net.001")), PACKETS(tr("net.002")), TRAFFIC(tr("net.003")), DNS("DNS") }
 
-private enum class NetFilter(val ru: String) { REMOTE("внешние"), LISTEN("слушают порт"), ALL("все") }
+private enum class NetFilter(val ru: String) { REMOTE(tr("net.004")), LISTEN(tr("net.005")), ALL(tr("net.006")) }
 
 @Composable
 fun NetworkScreen(vm: MainViewModel, actions: UiActions) {
@@ -63,13 +64,12 @@ fun NetworkScreen(vm: MainViewModel, actions: UiActions) {
         when (mode) {
             NetMode.CONNS -> if (backend == null) {
                 Text(
-                    "Список соединений по процессам — с root или встроенным adb. Без них: «пакеты» (свой сниффер), " +
-                        "«трафик» и «DNS».",
+                    tr("net.007"),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp),
                 )
                 OutlinedButton(onClick = { mode = NetMode.PACKETS }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                    Text("Открыть сниффер пакетов")
+                    Text(tr("net.008"))
                 }
             } else {
                 ConnectionsPanel(vm)
@@ -118,8 +118,8 @@ private fun ConnectionsPanel(vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Switch(checked = live, onCheckedChange = { live = it })
-            Text(if (live) "обновление каждые ${settings.netRefreshSec} с" else "пауза", style = MaterialTheme.typography.labelMedium)
-            OutlinedButton(onClick = { vm.refreshNet() }) { Text("Обновить") }
+            Text(if (live) tr("net.009", settings.netRefreshSec) else tr("net.010"), style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(onClick = { vm.refreshNet() }) { Text(tr("guide.011")) }
         }
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -129,9 +129,9 @@ private fun ConnectionsPanel(vm: MainViewModel) {
         }
         Text(
             buildString {
-                append("${list.size} соединений")
-                if (net != null) append(if (net.perPid) " · точно по PID (root)" else " · по приложению (uid)")
-                append(" · нажми на адрес — узнать имя хоста")
+                append(tr("net.011", list.size))
+                if (net != null) append(if (net.perPid) tr("net.012") else tr("net.013"))
+                append(tr("net.014"))
             },
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -149,7 +149,7 @@ private fun ConnectionsPanel(vm: MainViewModel) {
                             buildString {
                                 append("${c.proto} ${c.local} → ${c.remote}  ${c.state}")
                                 (hosts[c.remoteIp] ?: io.github.sergmudrea.pkill.net.DnsLog.hostFor(c.remoteIp))?.let { append("\n= $it") }
-                                traffic?.let { append("\n↓ ${fmtBytes(it.rxBytes)} ↑ ${fmtBytes(it.txBytes)} (весь uid)") }
+                                traffic?.let { append(tr("net.015", fmtBytes(it.rxBytes), fmtBytes(it.txBytes))) }
                             },
                             fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,
@@ -160,7 +160,7 @@ private fun ConnectionsPanel(vm: MainViewModel) {
                         hosts[c.remoteIp] = "…"
                         scope.launch {
                             hosts[c.remoteIp] = withContext(Dispatchers.IO) {
-                                runCatching { InetAddress.getByName(c.remoteIp).canonicalHostName }.getOrDefault("не определилось")
+                                runCatching { InetAddress.getByName(c.remoteIp).canonicalHostName }.getOrDefault(tr("net.016"))
                             }
                         }
                     },

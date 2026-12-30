@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.proc
 
+import io.github.sergmudrea.pkill.tr
 import java.util.Calendar
 
 /**
@@ -77,7 +78,7 @@ object EventParser {
             )
             "screen_toggled" -> StartEvent(
                 timeMs, 0, -1, -1, "screen", tag,
-                when (inner.trim()) { "0" -> "экран выключен"; "1" -> "экран включён"; "2" -> "экран (doze)"; else -> inner },
+                when (inner.trim()) { "0" -> tr("events.001"); "1" -> tr("events.002"); "2" -> tr("events.003"); else -> inner },
                 tag,
             )
             else -> StartEvent(
@@ -98,32 +99,32 @@ object EventParser {
     }
 
     fun ru(type: String): String = when (type) {
-        "am_proc_start" -> "запуск"
-        "am_proc_died" -> "завершился"
-        "am_kill" -> "убит системой"
-        "am_crash" -> "краш"
-        "am_anr" -> "завис (ANR)"
-        "am_on_resume_called", "wm_on_resume_called" -> "открыт экран"
-        "screen_toggled" -> "экран"
-        "notification_enqueue" -> "уведомление"
-        "am_low_memory" -> "мало памяти"
-        "boot_progress_enable_screen" -> "загрузка"
-        "net" -> "сеть"
+        "am_proc_start" -> tr("events.004")
+        "am_proc_died" -> tr("events.005")
+        "am_kill" -> tr("events.006")
+        "am_crash" -> tr("events.007")
+        "am_anr" -> tr("events.008")
+        "am_on_resume_called", "wm_on_resume_called" -> tr("events.009")
+        "screen_toggled" -> tr("events.010")
+        "notification_enqueue" -> tr("events.011")
+        "am_low_memory" -> tr("events.012")
+        "boot_progress_enable_screen" -> tr("events.013")
+        "net" -> tr("events.014")
         "dns" -> "DNS"
-        "u_open" -> "открыто приложение"
-        "u_fgs_start" -> "фоновая служба запущена"
-        "u_fgs_stop" -> "фоновая служба остановлена"
-        "u_screen_on" -> "экран включён"
-        "u_screen_off" -> "экран выключен"
-        "u_lock" -> "блокировка"
-        "u_unlock" -> "разблокировка"
-        "u_shutdown" -> "выключение"
-        "u_boot" -> "включение телефона"
-        "sec_proc_start" -> "запуск процесса (журнал Android)"
-        "sec_adb" -> "команда adb"
-        "sec_media" -> "носитель"
-        "bt" -> "Bluetooth/звук"
-        "native" -> "нативный"
+        "u_open" -> tr("events.015")
+        "u_fgs_start" -> tr("events.016")
+        "u_fgs_stop" -> tr("events.017")
+        "u_screen_on" -> tr("events.002")
+        "u_screen_off" -> tr("events.001")
+        "u_lock" -> tr("events.018")
+        "u_unlock" -> tr("events.019")
+        "u_shutdown" -> tr("events.020")
+        "u_boot" -> tr("events.021")
+        "sec_proc_start" -> tr("events.022")
+        "sec_adb" -> tr("events.023")
+        "sec_media" -> tr("events.024")
+        "bt" -> tr("events.025")
+        "native" -> tr("events.026")
         else -> type
     }
 }

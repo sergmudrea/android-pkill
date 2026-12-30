@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.shell
 
+import io.github.sergmudrea.pkill.tr
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -252,9 +253,9 @@ object AdbBackend : ShellBackend {
         if (connected) return true
         enableWirelessDebugging()
         connected = runCatching { PkillAdbManager.get(app).autoConnect(app, timeoutMs) }
-            .onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", "подключение не удалось", it) }
+            .onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", tr("adb.001"), it) }
             .getOrDefault(false)
-        io.github.sergmudrea.pkill.ActionLog.add("ADB", if (connected) "подключено" else "не подключено (включена ли «Отладка по Wi-Fi», есть ли Wi-Fi?)")
+        io.github.sergmudrea.pkill.ActionLog.add("ADB", if (connected) tr("audio.011") else tr("adb.002"))
         if (connected) afterConnect()
         return connected
     }
@@ -315,17 +316,17 @@ object AdbPairing {
     fun start(ctx: Context) {
         val app = ctx.applicationContext
         if (Build.VERSION.SDK_INT < 30) {
-            _state.value = "Сопряжение по коду есть только на Android 11+. На старых: один раз с ПК «adb tcpip 5555», затем «Подключиться»."
+            _state.value = tr("adb.003")
             return
         }
         if (Build.VERSION.SDK_INT >= 26) {
             app.getSystemService(android.app.NotificationManager::class.java)?.createNotificationChannel(
-                android.app.NotificationChannel(CH, "Сопряжение adb", android.app.NotificationManager.IMPORTANCE_HIGH),
+                android.app.NotificationChannel(CH, tr("adb.004"), android.app.NotificationManager.IMPORTANCE_HIGH),
             )
         }
         port = -1
-        notify(app, "Ищу службу сопряжения…", "Открой Параметры разработчика → Отладка по Wi-Fi → «Сопряжение по коду»", false)
-        _state.value = "Жду: Отладка по Wi-Fi → «Сопряжение по коду»"
+        notify(app, tr("adb.005"), tr("adb.006"), false)
+        _state.value = tr("adb.007")
         discover(app)
     }
 
@@ -344,9 +345,9 @@ object AdbPairing {
                     override fun onResolveFailed(s: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(s: NsdServiceInfo) {
                         port = s.port
-                        io.github.sergmudrea.pkill.ActionLog.add("ADB", "найдена служба сопряжения, порт ${s.port}")
-                        _state.value = "Нашёл сопряжение (порт ${s.port}). Введи код в уведомлении."
-                        notify(app, "Введи код сопряжения", "6 цифр из окна «Сопряжение по коду»", true)
+                        io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.008", s.port))
+                        _state.value = tr("adb.009", s.port)
+                        notify(app, tr("adb.010"), tr("adb.011"), true)
                     }
                 })
             }
@@ -372,8 +373,8 @@ object AdbPairing {
         if (withInput) {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             val pi = PendingIntent.getBroadcast(app, 77, Intent(app, AdbPairReceiver::class.java), flags)
-            val input = RemoteInput.Builder(KEY_CODE).setLabel("Код сопряжения").build()
-            b.addAction(NotificationCompat.Action.Builder(0, "Ввести код", pi).addRemoteInput(input).build())
+            val input = RemoteInput.Builder(KEY_CODE).setLabel(tr("adb.012")).build()
+            b.addAction(NotificationCompat.Action.Builder(0, tr("adb.013"), pi).addRemoteInput(input).build())
         }
         runCatching { NotificationManagerCompat.from(app).notify(NOTIF, b.build()) }
     }
@@ -382,27 +383,27 @@ object AdbPairing {
         val app = ctx.applicationContext
         val p = port
         if (p <= 0) {
-            notify(app, "Служба сопряжения не найдена", "Открой «Сопряжение по коду» ещё раз", false)
+            notify(app, tr("adb.014"), tr("adb.015"), false)
             return
         }
-        notify(app, "Сопрягаю…", "Код принят", false)
+        notify(app, tr("adb.016"), tr("adb.017"), false)
         scope.launch {
             val ok = runCatching {
                 PkillAdbManager.get(app).pair("127.0.0.1", p, code.trim())
-            }.onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", "сопряжение не удалось", it) }.getOrDefault(false)
-            io.github.sergmudrea.pkill.ActionLog.add("ADB", "сопряжение порт $p: ${if (ok) "успешно" else "не удалось"}")
+            }.onFailure { io.github.sergmudrea.pkill.ActionLog.error("ADB", tr("adb.018"), it) }.getOrDefault(false)
+            io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.021", p, if (ok) tr("adb.019") else tr("adb.020")))
             if (ok) {
                 AdbBackend.markPaired()
                 stopDiscovery(app)
-                notify(app, "Сопряжено ✓", "Подключаюсь…", false)
+                notify(app, tr("adb.022"), tr("adb.023"), false)
                 delay(1500)
                 val connected = AdbBackend.connect()
-                _state.value = if (connected) "Готово: встроенный adb подключён" else "Сопряжено. Нажми «Подключиться»."
+                _state.value = if (connected) tr("adb.024") else tr("adb.025")
                 if (connected) ShellManager.adopt(AdbBackend)
                 NotificationManagerCompat.from(app).cancel(NOTIF)
             } else {
-                _state.value = "Код не подошёл. Открой «Сопряжение по коду» заново."
-                notify(app, "Код не подошёл", "Открой «Сопряжение по коду» заново и введи новый код", true)
+                _state.value = tr("adb.026")
+                notify(app, tr("adb.027"), tr("adb.028"), true)
             }
         }
     }

@@ -2,6 +2,7 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,35 +57,31 @@ fun CapturePanel(vm: MainViewModel, actions: UiActions) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            val who = (if (active) target else pick)?.let { vm.appLabel(it) ?: it } ?: "все приложения"
+            val who = (if (active) target else pick)?.let { vm.appLabel(it) ?: it } ?: tr("main.013")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (active) {
                     Button(
                         onClick = actions.stopCapture,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    ) { Text("■ Остановить") }
+                    ) { Text(tr("capture.001")) }
                 } else {
-                    Button(onClick = { actions.pcapdroid(pick) }) { Text("● Начать захват") }
-                    OutlinedButton(onClick = { picker = true }) { Text("Приложение…") }
+                    Button(onClick = { actions.pcapdroid(pick) }) { Text(tr("capture.002")) }
+                    OutlinedButton(onClick = { picker = true }) { Text(tr("capture.003")) }
                 }
             }
             Text(
-                "${if (active) "Идёт захват" else "Цель"}: $who · пакетов ${CaptureStore.totalPackets} · ${fmtBytes(CaptureStore.totalBytes)} · соединений ${flows.size}",
+                tr("capture.006", if (active) tr("capture.004") else tr("capture.005"), who, CaptureStore.totalPackets, fmtBytes(CaptureStore.totalBytes), flows.size),
                 style = MaterialTheme.typography.labelMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = actions.saveCapture, enabled = CaptureStore.pcapFile != null && CaptureStore.totalPackets > 0) {
-                    Text("Сохранить .pcap")
+                    Text(tr("capture.007"))
                 }
-                TextButton(onClick = { CaptureStore.clear() }) { Text("Очистить список") }
+                TextButton(onClick = { CaptureStore.clear() }) { Text(tr("capture.008")) }
             }
             if (!active && flows.isEmpty()) {
                 Text(
-                    "Свой сниффер: без root, через локальный VPN (значок ключа). Видно, какое приложение, на какой сайт " +
-                        "(имя из DNS / TLS / HTTP), сколько байт туда и обратно, и каждый пакет в hex. HTTPS зашифрован — " +
-                        "видно куда, но не что внутри. «Сохранить .pcap» — файл для Wireshark на компьютере.\n\n" +
-                        "Совет: выбери одно приложение — так надёжнее и меньше лишнего. Не перехватываются IPv6 и ping. " +
-                        "Одновременно работает только один VPN (DNS-журнал на время захвата выключится).",
+                    tr("capture.009"),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -97,7 +94,7 @@ fun CapturePanel(vm: MainViewModel, actions: UiActions) {
                     headlineContent = { Text("${f.host ?: f.remoteIp}:${f.remotePort}", maxLines = 1) },
                     supportingContent = {
                         Text(
-                            "$app · ${f.proto} · ↑ ${fmtBytes(f.up)} ↓ ${fmtBytes(f.down)} · ${f.packets} пак. · ${fmtTime(f.last).substringAfter(' ')}" +
+                            tr("capture.010", app, f.proto, fmtBytes(f.up), fmtBytes(f.down), f.packets, fmtTime(f.last).substringAfter(' ')) +
                                 if (f.host != null) "\n${f.remoteIp}" else "",
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -120,14 +117,14 @@ private fun AppPicker(vm: MainViewModel, onPick: (String?) -> Unit, onDismiss: (
     val shown = apps.filter { q.isBlank() || it.second.contains(q, true) || it.first.contains(q, true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Чей трафик ловить?") },
+        title = { Text(tr("capture.011")) },
         text = {
             Column {
-                OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, label = { Text("поиск") })
+                OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, label = { Text(tr("capture.012")) })
                 Spacer(Modifier.size(6.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     item {
-                        ListItem(headlineContent = { Text("Все приложения") }, modifier = Modifier.clickable { onPick(null) })
+                        ListItem(headlineContent = { Text(tr("capture.013")) }, modifier = Modifier.clickable { onPick(null) })
                     }
                     items(shown, key = { it.first }) { (pkg, label) ->
                         ListItem(
@@ -139,7 +136,7 @@ private fun AppPicker(vm: MainViewModel, onPick: (String?) -> Unit, onDismiss: (
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("app.012")) } },
     )
 }
 
@@ -153,8 +150,7 @@ private fun FlowDialog(f: Flow, onDismiss: () -> Unit) {
         text = {
             Column {
                 Text(
-                    "${f.proto} · ↑ ${fmtBytes(f.up)} ↓ ${fmtBytes(f.down)} · ${f.packets} пакетов · с ${fmtTime(f.start)}\n" +
-                        "↑ — от приложения в сеть, ↓ — из сети в приложение. Нажми на пакет — содержимое.",
+                    tr("capture.014", f.proto, fmtBytes(f.up), fmtBytes(f.down), f.packets, fmtTime(f.start)),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.size(6.dp))
@@ -162,14 +158,14 @@ private fun FlowDialog(f: Flow, onDismiss: () -> Unit) {
                     items(packets) { p ->
                         Column(Modifier.fillMaxWidth().clickable { open = if (open === p) null else p }.padding(vertical = 4.dp)) {
                             Text(
-                                "${fmtTime(p.time).substringAfter(' ')} ${if (p.up) "↑" else "↓"} ${p.len} Б  ${p.info}",
+                                tr("capture.015", fmtTime(p.time).substringAfter(' '), if (p.up) "↑" else "↓", p.len, p.info),
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             if (open === p) {
                                 SelectionContainer {
                                     Text(
-                                        if (p.payload.isEmpty()) "(без данных — служебный пакет)" else Sniff.hexDump(p.payload),
+                                        if (p.payload.isEmpty()) tr("capture.016") else Sniff.hexDump(p.payload),
                                         fontFamily = FontFamily.Monospace,
                                         style = MaterialTheme.typography.labelSmall,
                                     )
@@ -181,6 +177,6 @@ private fun FlowDialog(f: Flow, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("app.012")) } },
     )
 }

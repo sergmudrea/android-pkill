@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.monitor
 
+import io.github.sergmudrea.pkill.tr
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,13 +15,13 @@ import java.util.concurrent.ConcurrentHashMap
 enum class Sig(val arg: String, val ru: String) {
     KILL("9", "SIGKILL"),
     TERM("15", "SIGTERM"),
-    STOP("STOP", "SIGSTOP (заморозить)"),
-    CONT("CONT", "SIGCONT (разморозить)"),
+    STOP("STOP", tr("enforcer.001")),
+    CONT("CONT", tr("enforcer.002")),
 }
 
 /** All privileged actions. Every name that goes into a command is validated first. */
 object Enforcer {
-    private fun bad(what: String) = ShellResult(-1, "", "недопустимое имя: $what")
+    private fun bad(what: String) = ShellResult(-1, "", tr("enforcer.003", what))
 
     suspend fun signal(pid: Int, sig: Sig): ShellResult =
         if (pid <= 1) bad("pid $pid") else ShellManager.exec("kill -${sig.arg} $pid")
@@ -88,7 +89,7 @@ object Enforcer {
      * which kills listed processes from the earliest boot stage. Root only.
      */
     suspend fun syncBootDenyList(keys: Collection<String>): ShellResult {
-        if (ShellManager.type != BackendType.ROOT) return ShellResult(-1, "", "нужен root")
+        if (ShellManager.type != BackendType.ROOT) return ShellResult(-1, "", tr("enforcer.004"))
         val safe = keys.filter { Names.safe(it) }.sorted()
         return ShellManager.exec(
             "mkdir -p /data/adb/pkill && cat > /data/adb/pkill/deny.list <<'PKILL_EOF'\n" +

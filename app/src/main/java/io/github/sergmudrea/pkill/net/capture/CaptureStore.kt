@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.net.capture
 
+import io.github.sergmudrea.pkill.tr
 import io.github.sergmudrea.pkill.net.DnsLog
 import io.github.sergmudrea.pkill.net.DnsPacket
 import io.github.sergmudrea.pkill.net.Ip4
@@ -156,7 +157,7 @@ object CaptureStore {
                 remoteIp = NetParser.ipString(rem.first); remotePort = rem.second
                 key = "TCP ${NetParser.ipString(app.first)}:${app.second} $remoteIp:$remotePort"
                 payOff = t.payOff; payLen = t.payLen
-                info = Tcp.flagsText(t.flags) + if (payLen > 0) " · $payLen Б" else ""
+                info = Tcp.flagsText(t.flags) + if (payLen > 0) tr("capstore.001", payLen) else ""
                 if (up && payLen > 0) {
                     Sniff.tlsSni(p, payOff, payLen)?.let { host = it; info = "TLS ClientHello → $it" }
                         ?: Sniff.httpHost(p, payOff, payLen)?.let { host = it; info = "HTTP " + (Sniff.httpLine(p, payOff, payLen) ?: "") }
@@ -171,18 +172,18 @@ object CaptureStore {
                 remoteIp = NetParser.ipString(rem.first); remotePort = rem.second
                 key = "UDP ${NetParser.ipString(app.first)}:${app.second} $remoteIp:$remotePort"
                 payOff = u.payloadOff; payLen = u.payloadLen
-                info = "UDP · $payLen Б"
+                info = tr("capstore.002", payLen)
                 if (remotePort == 53) {
                     if (up) {
-                        DnsPacket.parseQuery(p, payOff, payLen)?.let { q -> info = "DNS вопрос: ${q.name} (${DnsPacket.typeName(q.qtype)})"; host = q.name }
+                        DnsPacket.parseQuery(p, payOff, payLen)?.let { q -> info = tr("capstore.003", q.name, DnsPacket.typeName(q.qtype)); host = q.name }
                     } else {
                         val q = DnsPacket.parseQuery(p, payOff, payLen)
                         val ips = DnsPacket.parseAnswers(p, payOff, payLen)
                         if (q != null) ips.forEach { names[it] = q.name }
-                        info = "DNS ответ: ${q?.name ?: "?"} → ${ips.joinToString().ifBlank { "—" }}"
+                        info = tr("capstore.004", q?.name ?: "?", ips.joinToString().ifBlank { "—" })
                     }
                 } else if (remotePort == 443) {
-                    info = "QUIC/UDP 443 · $payLen Б"
+                    info = tr("capstore.005", payLen)
                 }
             }
             else -> return null

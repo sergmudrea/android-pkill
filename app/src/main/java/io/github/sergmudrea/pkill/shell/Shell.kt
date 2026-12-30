@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.shell
 
+import io.github.sergmudrea.pkill.tr
 import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,10 +15,10 @@ data class ShellResult(val code: Int, val out: String, val err: String) {
 }
 
 enum class BackendType(val label: String) {
-    NONE("нет доступа"),
+    NONE(tr("shell.001")),
     ROOT("root"),
     SHIZUKU("Shizuku (adb)"),
-    ADB("встроенный adb"),
+    ADB(tr("shell.002")),
 }
 
 enum class BackendPref { AUTO, ROOT, SHIZUKU, ADB }
@@ -116,7 +117,7 @@ object ShellManager {
     val type: BackendType get() = _backend.value?.type ?: BackendType.NONE
 
     suspend fun detect(pref: BackendPref): BackendType = withContext(Dispatchers.IO) {
-        io.github.sergmudrea.pkill.ActionLog.add("ACCESS", "проверка доступа, выбор: $pref")
+        io.github.sergmudrea.pkill.ActionLog.add("ACCESS", tr("shell.003", pref))
         val b: ShellBackend? = when (pref) {
             BackendPref.ROOT -> RootBackend.takeIf { it.check() }
             BackendPref.SHIZUKU -> ShizukuBackend.takeIf { it.permitted() }
@@ -129,7 +130,7 @@ object ShellManager {
                     ?: AdbBackend.takeIf { it.check() }
         }
         _backend.value = b
-        io.github.sergmudrea.pkill.ActionLog.add("ACCESS", "результат: ${b?.type?.label ?: "нет доступа"}")
+        io.github.sergmudrea.pkill.ActionLog.add("ACCESS", tr("shell.004", b?.type?.label ?: tr("shell.001")))
         b?.type ?: BackendType.NONE
     }
 
@@ -139,19 +140,19 @@ object ShellManager {
     }
 
     suspend fun exec(script: String, timeoutMs: Long = 30_000): ShellResult = withContext(Dispatchers.IO) {
-        val b = _backend.value ?: return@withContext ShellResult(-1, "", "нет доступа (root / встроенный adb / Shizuku)").also {
-            io.github.sergmudrea.pkill.ActionLog.add("SHELL", "нет доступа: ${io.github.sergmudrea.pkill.ActionLog.summarize(script)}")
+        val b = _backend.value ?: return@withContext ShellResult(-1, "", tr("shell.005")).also {
+            io.github.sergmudrea.pkill.ActionLog.add("SHELL", tr("shell.006", io.github.sergmudrea.pkill.ActionLog.summarize(script)))
         }
         val t0 = System.currentTimeMillis()
         val r = Shell.run(b, script, timeoutMs)
         val ms = System.currentTimeMillis() - t0
         val summary = io.github.sergmudrea.pkill.ActionLog.summarize(script)
         if (r.ok) {
-            io.github.sergmudrea.pkill.ActionLog.add("SHELL", "${b.type.name} ok ${ms}мс: $summary (вывод ${r.out.length} симв.)")
+            io.github.sergmudrea.pkill.ActionLog.add("SHELL", tr("shell.007", b.type.name, ms, summary, r.out.length))
         } else {
             io.github.sergmudrea.pkill.ActionLog.add(
                 "SHELL",
-                "${b.type.name} КОД ${r.code} ${ms}мс: $summary | ошибка: ${r.err.trim().take(300)} | вывод: ${r.out.trim().takeLast(300)}",
+                tr("shell.008", b.type.name, r.code, ms, summary, r.err.trim().take(300), r.out.trim().takeLast(300)),
             )
         }
         r

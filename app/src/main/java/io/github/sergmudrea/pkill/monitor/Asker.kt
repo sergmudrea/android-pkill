@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.monitor
 
+import io.github.sergmudrea.pkill.tr
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -59,17 +60,17 @@ object Asker {
         val allow = choice == Choice.ALLOW_ONCE || choice == Choice.ALWAYS_ALLOW
         val action = if (allow) {
             if (p.paused) Enforcer.signal(pid, Sig.CONT) else TempAllow.add(key)
-            if (p.paused) "разморожен" else "разрешён следующий запуск (5 мин)"
+            if (p.paused) tr("asker.001") else tr("asker.002")
         } else {
             Enforcer.deny(pid, p.ev.process)
-            "убит"
+            tr("asker.003")
         }
         Graph.events.add(
             LoggedEvent(
                 p.ev,
                 if (allow) Policy.ALLOW else Policy.DENY,
                 action,
-                if (timedOut) "нет ответа — таймаут" else "решение пользователя: ${choice.name}",
+                if (timedOut) tr("asker.004") else tr("asker.005", choice.name),
             ),
         )
     }

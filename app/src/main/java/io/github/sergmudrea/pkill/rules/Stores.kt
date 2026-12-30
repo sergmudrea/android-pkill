@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.rules
 
+import io.github.sergmudrea.pkill.tr
 import android.content.Context
 import io.github.sergmudrea.pkill.proc.StartEvent
 import io.github.sergmudrea.pkill.shell.BackendPref
@@ -143,13 +144,13 @@ class EventLog(private val file: File) {
 
 /** Journal categories the user can switch on/off. */
 enum class LogCat(val ru: String) {
-    STARTS("запуски процессов и служб"),
-    DEATHS("завершения, убийства системой, краши, зависания"),
-    UI("открытые экраны, экран вкл/выкл, блокировка, уведомления"),
-    NET("новые сетевые соединения"),
-    DNS("DNS-запросы"),
-    SECURITY("системный журнал безопасности (владелец устройства)"),
-    AUDIO("Bluetooth и звук: наушники, обрывы звука, кодек, Wi-Fi 2,4 ГГц"),
+    STARTS(tr("stores.001")),
+    DEATHS(tr("stores.002")),
+    UI(tr("stores.003")),
+    NET(tr("stores.004")),
+    DNS(tr("stores.005")),
+    SECURITY(tr("stores.006")),
+    AUDIO(tr("stores.007")),
 }
 
 data class SettingsState(
@@ -198,6 +199,8 @@ data class SettingsState(
     // --- look
     /** 0 = as system, 1 = light, 2 = dark */
     val theme: Int = 0,
+    /** "en", "ru", a code of an imported translation, or "system" (the phone's language). */
+    val language: String = DEFAULT_LANGUAGE,
     val dynamicColor: Boolean = true,
     /** 0.85 compact, 1.0 normal, 1.15 large */
     val textScale: Float = 1f,
@@ -206,9 +209,21 @@ data class SettingsState(
     val dismissedHints: Set<String> = emptySet(),
     // --- first run
     val onboarded: Boolean = false,
-)
+) {
+    companion object {
+        const val DEFAULT_LANGUAGE = "en"
+    }
+}
 
 class Settings(ctx: Context) {
+    companion object {
+        /** The saved language, read without touching any enum (texts must be loaded first). */
+        fun savedLanguage(ctx: Context): String = runCatching {
+            val raw = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("json", null)
+            raw?.let { org.json.JSONObject(it).optString("language", "") }?.ifBlank { null }
+        }.getOrNull() ?: SettingsState.DEFAULT_LANGUAGE
+    }
+
     private val p = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(read())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
@@ -270,6 +285,7 @@ class Settings(ctx: Context) {
             .put("cleanKillAll", s.cleanKillAll)
             .put("cleanSystemApps", s.cleanSystemApps)
             .put("theme", s.theme)
+            .put("language", s.language)
             .put("dynamicColor", s.dynamicColor)
             .put("textScale", s.textScale.toDouble())
             .put("startTab", s.startTab)
@@ -311,6 +327,7 @@ class Settings(ctx: Context) {
                 cleanKillAll = j.optBoolean("cleanKillAll", d.cleanKillAll),
                 cleanSystemApps = j.optBoolean("cleanSystemApps", d.cleanSystemApps),
                 theme = j.optInt("theme", d.theme).coerceIn(0, 2),
+                language = j.optString("language", d.language).ifBlank { d.language },
                 dynamicColor = j.optBoolean("dynamicColor", d.dynamicColor),
                 textScale = j.optDouble("textScale", d.textScale.toDouble()).toFloat().coerceIn(0.7f, 1.5f),
                 startTab = j.optInt("startTab", d.startTab).coerceIn(0, 4),

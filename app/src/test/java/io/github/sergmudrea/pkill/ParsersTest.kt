@@ -22,6 +22,44 @@ import org.junit.Test
 
 class ParsersTest {
 
+    private val i18nDir = java.io.File("src/main/assets/i18n")
+
+    @org.junit.Before
+    fun texts() {
+        I18n.initFromFiles(java.io.File(i18nDir, "en.json"))
+    }
+
+    @Test
+    fun translationsHaveSameKeysAndPlaceholders() {
+        val en = I18n.parse(java.io.File(i18nDir, "en.json").readText())
+        val ph = Regex("(?<!\\{)\\{(\\d+)}")
+        i18nDir.listFiles { f -> f.name.endsWith(".json") }!!.forEach { f ->
+            val other = I18n.parse(f.readText())
+            assertEquals("keys of ${f.name}", en.keys.filter { !it.startsWith("_") }.toSet(), other.keys.filter { !it.startsWith("_") }.toSet())
+            en.forEach { (k, v) ->
+                if (k.startsWith("_")) return@forEach
+                assertEquals("placeholders of $k in ${f.name}", ph.findAll(v).map { it.value }.toSortedSet(), ph.findAll(other[k]!!).map { it.value }.toSortedSet())
+            }
+        }
+    }
+
+    @Test
+    fun formatsPlaceholders() {
+        assertEquals("a 1 b x", I18n.format("a {0} b {1}", arrayOf(1, "x")))
+        assertEquals("{literal} 5", I18n.format("{{literal}} {0}", arrayOf(5)))
+        assertEquals("no args", I18n.format("no args", arrayOf()))
+        assertEquals("screen off", tr("events.001"))
+        assertEquals("missing.key", tr("missing.key"))
+    }
+
+    @Test
+    fun russianFallsBackToEnglish() {
+        I18n.initFromFiles(java.io.File(i18nDir, "en.json"), java.io.File(i18nDir, "ru.json"))
+        assertEquals("экран выключен", tr("events.001"))
+        assertEquals("ru", I18n.code)
+        I18n.initFromFiles(java.io.File(i18nDir, "en.json"))
+    }
+
     private val scanOutput = """
         @@PS
           PID  PPID   UID S    RSS COMM
@@ -307,7 +345,7 @@ class ParsersTest {
 
         val screen = EventParser.parseAny("1735512345.100 1000 1500 1600 I screen_toggled: 0")!!
         assertEquals("screen", screen.process)
-        assertEquals("экран выключен", screen.component)
+        assertEquals("screen off", screen.component)
 
         // Android 6 `-v time` format
         val old = EventParser.parseAny("12-30 01:02:03.456 I/am_proc_start( 1500): [0,4400,10123,com.example.app,service,{com.example.app/.S}]")!!

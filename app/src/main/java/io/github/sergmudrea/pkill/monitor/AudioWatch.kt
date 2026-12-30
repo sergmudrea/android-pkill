@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.monitor
 
+import io.github.sergmudrea.pkill.tr
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -45,24 +46,32 @@ object AudioWatch {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private fun log(what: String, detail: String) {
-        val ev = StartEvent(System.currentTimeMillis(), 0, -1, -1, "bluetooth/звук", "bt", "$what · $detail", "bt")
-        runCatching { Graph.events.add(LoggedEvent(ev, null, "наблюдение", "Bluetooth и звук")) }
+        val ev = StartEvent(System.currentTimeMillis(), 0, -1, -1, tr("audio.001"), "bt", "$what · $detail", "bt")
+        runCatching { Graph.events.add(LoggedEvent(ev, null, tr("owner.004"), tr("audio.002"))) }
         ActionLog.add("AUDIO", "$what · $detail")
     }
 
     /** "Wi-Fi 2,4 ГГц (канал 6)" / "Wi-Fi 5 ГГц" / "Wi-Fi выкл". */
     fun wifiBand(ctx: Context): String = runCatching {
         val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
-        if (wm == null || !wm.isWifiEnabled) return "Wi-Fi выкл"
+        if (wm == null || !wm.isWifiEnabled) return tr("audio.003")
         @Suppress("DEPRECATION")
         val f = wm.connectionInfo?.frequency ?: -1
         when {
-            f <= 0 -> "Wi-Fi вкл, не подключён"
-            f < 3000 -> "Wi-Fi 2,4 ГГц (канал ${(f - 2407) / 5}) — делит радио с Bluetooth"
-            f < 6000 -> "Wi-Fi 5 ГГц"
-            else -> "Wi-Fi 6 ГГц"
+            f <= 0 -> tr("audio.004")
+            f < 3000 -> tr("audio.005", (f - 2407) / 5)
+            f < 6000 -> tr("audio.006")
+            else -> tr("audio.007")
         }
     }.getOrDefault("Wi-Fi ?")
+
+    /** True when connected to Wi-Fi on 2.4 GHz (shares the radio with Bluetooth). */
+    fun wifiIs24(ctx: Context): Boolean = runCatching {
+        val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
+        @Suppress("DEPRECATION")
+        val f = if (wm != null && wm.isWifiEnabled) wm.connectionInfo?.frequency ?: -1 else -1
+        f in 1..2999
+    }.getOrDefault(false)
 
     @Suppress("MissingPermission")
     private fun deviceName(i: Intent): String = runCatching {
@@ -71,13 +80,13 @@ object AudioWatch {
         } else {
             @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
         }
-        d?.name ?: d?.address ?: "устройство"
-    }.getOrDefault("устройство")
+        d?.name ?: d?.address ?: tr("audio.008")
+    }.getOrDefault(tr("audio.008"))
 
     private fun stateRu(s: Int) = when (s) {
-        0 -> "отключено"; 1 -> "подключается"; 2 -> "подключено"; 3 -> "отключается"
-        10 -> "звук идёт"; 11 -> "звук остановлен"
-        else -> "состояние $s"
+        0 -> tr("audio.009"); 1 -> tr("audio.010"); 2 -> tr("audio.011"); 3 -> tr("audio.012")
+        10 -> tr("audio.013"); 11 -> tr("audio.014")
+        else -> tr("audio.015", s)
     }
 
     @Synchronized
@@ -87,22 +96,22 @@ object AudioWatch {
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.action) {
-                    BluetoothDevice.ACTION_ACL_CONNECTED -> log("Bluetooth: связь установлена", "${deviceName(i)} · ${wifiBand(c)}")
-                    BluetoothDevice.ACTION_ACL_DISCONNECTED -> log("Bluetooth: СВЯЗЬ ПОТЕРЯНА", "${deviceName(i)} · ${wifiBand(c)}")
-                    A2DP_CONN -> log("Аудио-профиль", "${deviceName(i)}: ${stateRu(i.getIntExtra(EXTRA_STATE, -1))}")
+                    BluetoothDevice.ACTION_ACL_CONNECTED -> log(tr("audio.016"), "${deviceName(i)} · ${wifiBand(c)}")
+                    BluetoothDevice.ACTION_ACL_DISCONNECTED -> log(tr("audio.017"), "${deviceName(i)} · ${wifiBand(c)}")
+                    A2DP_CONN -> log(tr("audio.018"), "${deviceName(i)}: ${stateRu(i.getIntExtra(EXTRA_STATE, -1))}")
                     A2DP_PLAY -> {
                         val st = i.getIntExtra(EXTRA_STATE, -1)
-                        log(if (st == 11) "Bluetooth-звук ПРЕРВАН" else "Bluetooth-звук пошёл", "${deviceName(i)} · ${wifiBand(c)}")
+                        log(if (st == 11) tr("audio.019") else tr("audio.020"), "${deviceName(i)} · ${wifiBand(c)}")
                     }
-                    CODEC -> log("Смена кодека Bluetooth", deviceName(i))
-                    HEADSET_CONN -> log("Гарнитура (звонки)", "${deviceName(i)}: ${stateRu(i.getIntExtra(EXTRA_STATE, -1))}")
+                    CODEC -> log(tr("audio.021"), deviceName(i))
+                    HEADSET_CONN -> log(tr("audio.022"), "${deviceName(i)}: ${stateRu(i.getIntExtra(EXTRA_STATE, -1))}")
                     BluetoothAdapter.ACTION_STATE_CHANGED -> log(
                         "Bluetooth",
                         when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
-                            BluetoothAdapter.STATE_ON -> "включён"; BluetoothAdapter.STATE_OFF -> "выключен"; else -> "переключается"
+                            BluetoothAdapter.STATE_ON -> tr("maint.028"); BluetoothAdapter.STATE_OFF -> tr("maint.010"); else -> tr("audio.023")
                         },
                     )
-                    AudioManager.ACTION_AUDIO_BECOMING_NOISY -> log("Звук ушёл с наушников на динамик", "система поставит плееры на паузу")
+                    AudioManager.ACTION_AUDIO_BECOMING_NOISY -> log(tr("audio.024"), tr("audio.025"))
                 }
             }
         }
@@ -123,10 +132,10 @@ object AudioWatch {
         val main = Handler(Looper.getMainLooper())
         val dc = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-                added.filter { it.isSink }.forEach { log("Вывод звука добавлен", describe(it)) }
+                added.filter { it.isSink }.forEach { log(tr("audio.026"), describe(it)) }
             }
             override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-                removed.filter { it.isSink }.forEach { log("Вывод звука пропал", describe(it)) }
+                removed.filter { it.isSink }.forEach { log(tr("audio.027"), describe(it)) }
             }
         }
         runCatching { am.registerAudioDeviceCallback(dc, main) }
@@ -136,7 +145,7 @@ object AudioWatch {
                 override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
                     val n = configs.size
                     if (n != lastPlayers) {
-                        if (lastPlayers >= 0) log("Воспроизведение", if (n == 0) "все плееры остановились" else "активных плееров: $n")
+                        if (lastPlayers >= 0) log(tr("audio.028"), if (n == 0) tr("audio.029") else tr("audio.030", n))
                         lastPlayers = n
                     }
                 }
@@ -144,18 +153,18 @@ object AudioWatch {
             runCatching { am.registerAudioPlaybackCallback(pc, main) }
             playCb = pc
         }
-        ActionLog.add("AUDIO", "наблюдение за Bluetooth и звуком включено (разрешение Bluetooth: ${hasBtPermission(app)})")
+        ActionLog.add("AUDIO", tr("audio.031", hasBtPermission(app)))
     }
 
     private fun describe(d: AudioDeviceInfo): String {
         val type = when (d.type) {
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth (музыка)"
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth (звонки)"
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "динамик"
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "проводные наушники"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> tr("audio.032")
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> tr("audio.033")
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> tr("audio.034")
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> tr("audio.035")
             AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "USB"
             26, 27 -> "Bluetooth LE Audio"
-            else -> "тип ${d.type}"
+            else -> tr("audio.036", d.type)
         }
         return "$type ${d.productName}".trim()
     }

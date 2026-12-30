@@ -2,6 +2,7 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -86,11 +87,11 @@ fun PkillTheme(content: @Composable () -> Unit) {
 private data class Tab(val title: String, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab("Процессы", Icons.AutoMirrored.Filled.List),
-    Tab("Сеть", Icons.Default.Share),
-    Tab("Журнал", Icons.Default.Notifications),
-    Tab("Правила", Icons.Default.Lock),
-    Tab("Настройки", Icons.Default.Settings),
+    Tab(tr("app.001"), Icons.AutoMirrored.Filled.List),
+    Tab(tr("app.002"), Icons.Default.Share),
+    Tab(tr("app.003"), Icons.Default.Notifications),
+    Tab(tr("app.004"), Icons.Default.Lock),
+    Tab(tr("app.005"), Icons.Default.Settings),
 )
 
 @Composable
@@ -115,8 +116,8 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                     Column(Modifier.clickable { vm.showStatus(true) }) {
                         Text("android-pkill")
                         Text(
-                            "доступ: ${backend?.type?.label ?: if (ui.usageAccess) "без root" else "нет"}" +
-                                if (problems > 0) " · исправить: $problems" else "",
+                            tr("app.008", backend?.type?.label ?: if (ui.usageAccess) tr("app.006") else tr("app.007")) +
+                                if (problems > 0) tr("app.009", problems) else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (problems > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -126,11 +127,11 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                     IconButton(onClick = { vm.showStatus(true) }) {
                         Icon(
                             if (problems > 0) Icons.Default.Warning else Icons.Default.CheckCircle,
-                            "Что работает",
+                            tr("app.010"),
                             tint = if (problems > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         )
                     }
-                    IconButton(onClick = { vm.showHelp(true) }) { Icon(Icons.Default.Info, "Справка") }
+                    IconButton(onClick = { vm.showHelp(true) }) { Icon(Icons.Default.Info, tr("app.011")) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(checked = settings.monitorEnabled, onCheckedChange = { vm.setMonitor(it) })
                     }
@@ -172,26 +173,26 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                         )
                     }
                 },
-                confirmButton = { TextButton(onClick = { vm.closeDialog() }) { Text("Закрыть") } },
-                dismissButton = { TextButton(onClick = { actions.copyText(text) }) { Text("Копировать") } },
+                confirmButton = { TextButton(onClick = { vm.closeDialog() }) { Text(tr("app.012")) } },
+                dismissButton = { TextButton(onClick = { actions.copyText(text) }) { Text(tr("app.013")) } },
             )
         }
         Box(Modifier.padding(pad)) {
             when (tab) {
                 0 -> Column {
-                    TabHint(vm, "procs", "Здесь все работающие программы. Нажми на строку — увидишь, кто её запустил, и кнопки «Убить» и «Правило».")
+                    TabHint(vm, "procs", tr("app.014"))
                     ProcessesScreen(vm, actions)
                 }
                 1 -> Column {
-                    TabHint(vm, "net", "Кто куда ходит в интернет. «трафик» — сколько за сутки, «DNS» — на какие сайты.")
+                    TabHint(vm, "net", tr("app.015"))
                     NetworkScreen(vm, actions)
                 }
                 2 -> Column {
-                    TabHint(vm, "log", "Всё, что происходило. Нажми на запись с программой — поставишь ей правило.")
+                    TabHint(vm, "log", tr("app.016"))
                     EventsScreen(vm)
                 }
                 3 -> Column {
-                    TabHint(vm, "rules", "Кому что можно: автоматом, спрашивать или запрещать. «Жёстко» — без фона и автозапуска.")
+                    TabHint(vm, "rules", tr("app.017"))
                     RulesScreen(vm)
                 }
                 else -> SettingsScreen(vm, actions)

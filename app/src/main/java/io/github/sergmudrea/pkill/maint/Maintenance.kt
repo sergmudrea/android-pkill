@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.maint
 
+import io.github.sergmudrea.pkill.tr
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -35,74 +36,74 @@ object Maintenance {
         val backend = ShellManager.backend.value?.type
         return listOf(
             Check(
-                "Доступ к системе",
+                tr("maint.001"),
                 backend != null,
-                backend?.label ?: "нет: работает только режим без root",
+                backend?.label ?: tr("maint.002"),
                 if (backend == null) "access" else null,
             ),
             Check(
-                "История использования",
+                tr("maint.003"),
                 NoRoot.hasUsageAccess(ctx),
-                "нужна для режима без root: приложения, трафик, события",
+                tr("maint.004"),
                 if (!NoRoot.hasUsageAccess(ctx)) "usage" else null,
             ),
             Check(
-                "Уведомления",
+                tr("maint.005"),
                 notificationsOk(ctx),
-                "нужны для «Спрашивать» и статуса монитора",
+                tr("maint.006"),
                 if (!notificationsOk(ctx)) "notifications" else null,
             ),
             Check(
-                "Батарея без ограничений",
+                tr("maint.007"),
                 batteryOk(ctx),
-                "иначе Android/Samsung может усыпить монитор",
+                tr("maint.008"),
                 if (!batteryOk(ctx)) "battery" else null,
             ),
             Check(
-                "Монитор",
+                tr("maint.009"),
                 s.monitorEnabled,
-                if (!s.monitorEnabled) "выключен" else if (s.passive) "включён, пассивный (только слушает)" else "включён, активный (применяет правила)",
+                if (!s.monitorEnabled) tr("maint.010") else if (s.passive) tr("maint.011") else tr("maint.012"),
                 if (!s.monitorEnabled) "monitor" else null,
             ),
             Check(
-                "Разрешение Bluetooth",
+                tr("maint.013"),
                 io.github.sergmudrea.pkill.monitor.AudioWatch.hasBtPermission(ctx),
-                "чтобы журнал видел наушники и обрывы звука",
+                tr("maint.014"),
                 if (!io.github.sergmudrea.pkill.monitor.AudioWatch.hasBtPermission(ctx)) "bluetooth" else null,
                 optional = true,
             ),
             io.github.sergmudrea.pkill.monitor.AudioWatch.wifiBand(ctx).let { band ->
                 Check(
-                    "Wi-Fi и Bluetooth",
-                    !band.contains("2,4"),
-                    if (band.contains("2,4")) "$band. Если звук в наушниках рвётся — подключись к сети 5 ГГц" else band,
+                    tr("maint.015"),
+                    !io.github.sergmudrea.pkill.monitor.AudioWatch.wifiIs24(ctx),
+                    if (io.github.sergmudrea.pkill.monitor.AudioWatch.wifiIs24(ctx)) tr("maint.016", band) else band,
                     optional = true,
                 )
             },
             Check(
-                "DNS-журнал",
+                tr("maint.017"),
                 DnsVpnService.running.value,
-                if (DnsVpnService.running.value) "работает" else "выключен (по желанию)",
+                if (DnsVpnService.running.value) tr("maint.018") else tr("maint.019"),
                 if (!DnsVpnService.running.value) "dns" else null,
                 optional = true,
             ),
             Check(
-                "Встроенный adb",
+                tr("maint.020"),
                 AdbBackend.isPaired,
-                if (AdbBackend.isPaired) "сопряжён" else "не сопряжён (нужен, если нет root)",
+                if (AdbBackend.isPaired) tr("maint.021") else tr("maint.022"),
                 if (!AdbBackend.isPaired && backend == null) "adb" else null,
                 optional = backend != null,
             ),
             Check(
-                "Модуль раннего старта",
+                tr("maint.023"),
                 moduleInstalled == true,
-                when (moduleInstalled) { true -> "установлен"; false -> "не установлен (по желанию, root)"; null -> "только с root" },
+                when (moduleInstalled) { true -> tr("maint.024"); false -> tr("maint.025"); null -> tr("maint.026") },
                 optional = true,
             ),
             Check(
-                "Владелец устройства",
+                tr("maint.027"),
                 DeviceOwner.isOwner(ctx),
-                if (DeviceOwner.isOwner(ctx)) "включён" else "выключен (дополнительно)",
+                if (DeviceOwner.isOwner(ctx)) tr("maint.028") else tr("maint.029"),
                 optional = true,
             ),
         )
@@ -112,17 +113,17 @@ object Maintenance {
         val s = Graph.settings.state.value
         return buildString {
             appendLine("android-pkill ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-            appendLine("Сборка прошивки: ${Build.DISPLAY}")
+            appendLine(tr("maint.030", Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT))
+            appendLine(tr("maint.031", Build.DISPLAY))
             appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
             appendLine()
             checks(ctx, moduleInstalled).forEach { appendLine("${if (it.ok) "✓" else "✗"} ${it.title}: ${it.detail}") }
             appendLine()
-            appendLine("Shizuku запущен: ${ShizukuBackend.binderAlive()}")
-            appendLine("Выбор доступа: ${s.backendPref}")
-            appendLine("Правил: ${Graph.rules.rules.value.size}; событий в журнале: ${Graph.events.items.value.size} из ${s.journalMax}")
-            appendLine("Категории журнала: ${s.logCats.joinToString { it.name }}")
-            appendLine("Интервалы: сеть ${s.netRefreshSec} с, журнал сети ${s.netLogSec} с, обход нативных ${s.sweepSec} с")
+            appendLine(tr("maint.032", ShizukuBackend.binderAlive()))
+            appendLine(tr("maint.033", s.backendPref))
+            appendLine(tr("maint.034", Graph.rules.rules.value.size, Graph.events.items.value.size, s.journalMax))
+            appendLine(tr("maint.035", s.logCats.joinToString { it.name }))
+            appendLine(tr("maint.036", s.netRefreshSec, s.netLogSec, s.sweepSec))
         }
     }
 
@@ -138,7 +139,7 @@ object Maintenance {
     /** Returns a short report of what was restored. */
     fun restore(json: String): String {
         val j = JSONObject(json)
-        require(j.optString("app") == "android-pkill") { "это не файл android-pkill" }
+        require(j.optString("app") == "android-pkill") { tr("maint.037") }
         var parts = 0
         j.optJSONObject("settings")?.let { sj ->
             val restored = Settings.fromJson(sj).copy(onboarded = true)
@@ -149,7 +150,6 @@ object Maintenance {
             Graph.rules.replaceFrom(it)
             parts++
         }
-        return "Восстановлено: ${if (parts == 2) "настройки и правила" else if (parts == 1) "частично" else "ничего"} " +
-            "(правил: ${Graph.rules.rules.value.size})"
+        return tr("maint.041", if (parts == 2) tr("maint.038") else if (parts == 1) tr("maint.039") else tr("maint.040"), Graph.rules.rules.value.size)
     }
 }

@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,7 +51,7 @@ fun TabHint(vm: MainViewModel, id: String, text: String) {
     ) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("💡 $text", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { vm.dismissHint(id) }) { Text("Понятно") }
+            TextButton(onClick = { vm.dismissHint(id) }) { Text(tr("guide.001")) }
         }
     }
 }
@@ -70,15 +71,15 @@ fun runFix(fix: String, vm: MainViewModel, actions: UiActions, goToSettings: () 
 }
 
 private fun fixLabel(fix: String) = when (fix) {
-    "access" -> "Настроить"
-    "adb" -> "Сопряжение"
-    "usage" -> "Выдать"
-    "notifications" -> "Разрешить"
-    "battery" -> "Снять ограничение"
-    "monitor" -> "Включить"
-    "dns" -> "Включить"
-    "bluetooth" -> "Разрешить"
-    else -> "Исправить"
+    "access" -> tr("guide.002")
+    "adb" -> tr("guide.003")
+    "usage" -> tr("guide.004")
+    "notifications" -> tr("guide.005")
+    "battery" -> tr("guide.006")
+    "monitor" -> tr("guide.007")
+    "dns" -> tr("guide.007")
+    "bluetooth" -> tr("guide.005")
+    else -> tr("guide.008")
 }
 
 @Composable
@@ -108,8 +109,8 @@ fun StatusSheet(vm: MainViewModel, actions: UiActions, goToSettings: () -> Unit)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = { vm.showStatus(false) }, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
-            Text("Что сейчас работает", style = MaterialTheme.typography.titleLarge)
-            Text("✅ работает · ⚠️ нужно исправить · ⚪ по желанию", style = MaterialTheme.typography.bodySmall)
+            Text(tr("guide.009"), style = MaterialTheme.typography.titleLarge)
+            Text(tr("guide.010"), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.size(8.dp))
             ui.checks.forEach { c ->
                 CheckRow(c) { f ->
@@ -118,68 +119,44 @@ fun StatusSheet(vm: MainViewModel, actions: UiActions, goToSettings: () -> Unit)
                 HorizontalDivider()
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                OutlinedButton(onClick = { vm.refreshChecks() }) { Text("Обновить") }
-                OutlinedButton(onClick = { vm.showDiagnostics() }) { Text("Диагностика") }
+                OutlinedButton(onClick = { vm.refreshChecks() }) { Text(tr("guide.011")) }
+                OutlinedButton(onClick = { vm.showDiagnostics() }) { Text(tr("guide.012")) }
                 OutlinedButton(onClick = {
-                    actions.shareText("android-pkill: журнал действий", vm.actionLogText())
-                }) { Text("Журнал действий") }
+                    actions.shareText(tr("guide.013"), vm.actionLogText())
+                }) { Text(tr("guide.014")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { vm.showStatus(false); vm.showHelp(true) }) { Text("Справка") }
+                TextButton(onClick = { vm.showStatus(false); vm.showHelp(true) }) { Text(tr("app.011")) }
             }
         }
     }
 }
 
 private val HELP: List<Pair<String, String>> = listOf(
-    "Что это за программа" to
-        "android-pkill — сторож телефона. Он видит все программы, которые работают, даже спрятанные. " +
-        "Показывает, кто их запустил, сколько они едят памяти и куда ходят в интернет. " +
-        "Ненужное можно выключить, а на будущее — запретить запускаться.",
-    "С чего начать" to
-        "1) Открой «Настройки» → «1. Доступ». Если есть root — разреши его. Если нет — нажми «Сопряжение» " +
-        "и сделай, как написано (один раз). 2) Нажми значок ✓ сверху — там видно, что работает, и есть кнопки «Исправить». " +
-        "3) Включи переключатель «Монитор» сверху. Всё.",
-    "Вкладка «Процессы»" to
-        "Список всех работающих программ. Сверху — фильтры: «Скрытые / фон» — то, что работает без окна; " +
-        "«Подозрительные» — красные, с ⚠. Под ними — сортировка: по риску, памяти, сети. " +
-        "«Вскрыть (глубоко)» ищет то, что прячется особенно хорошо. Нажми на любую строку — откроется карточка: " +
-        "кто запустил, память, сеть, кнопки «Убить», «Остановить» и правило на будущее.",
-    "Очистить память" to
-        "Кнопка 🧹 на вкладке «Процессы». Закрывает всё, кроме основного для телефона: связь, экран, клавиатура, " +
-        "звонилка, SMS, сервисы Google/Samsung. Перед очисткой покажет список — сними галочку с того, что оставить, " +
-        "или нажми 📌, чтобы не трогать никогда. Список «не трогать» — в Настройках → «Очистка памяти».",
-    "Группы процессов" to
-        "Процессы разложены по группам: «Основные для телефона», «Открыты сейчас», «Фоновые службы», " +
-        "«Проснулись по событию», «Запущены другими программами», «Открывал раньше», системные, демоны, ядро. " +
-        "Нажми на заголовок группы — свернёшь или развернёшь её.",
-    "Вкладка «Сеть»" to
-        "«соединения» — кто прямо сейчас с кем соединён. «пакеты» — свой сниффер: включи захват, выбери приложение — " +
-        "увидишь, на какие сайты оно ходит и что отправляет (каждый пакет), и сможешь сохранить .pcap для Wireshark. " +
-        "«трафик» — сколько каждая программа скачала и отправила за сутки. " +
-        "«DNS» — к каким сайтам обращается каждая программа (включи кнопкой). Нажми на адрес — узнаешь имя сайта.",
-    "Вкладка «Журнал»" to
-        "Всё, что происходило: что запускалось, что закрылось, что открывал ты, куда ходили программы. " +
-        "Нажми на запись с программой — сразу поставишь ей правило. «Загрузка» — что происходило при включении телефона.",
-    "Вкладка «Правила»" to
-        "Здесь решаешь, кому что можно. «Запускать автоматом» — пусть работает. «Спрашивать» — при запуске придёт уведомление " +
-        "с кнопками «Разрешить / Запретить». «Запрещать» — сразу выключать. Переключатель «жёстко» — " +
-        "ещё и не давать работать в фоне и стартовать самой (как «глубокий сон» у Samsung).",
-    "Пассивный и активный режим" to
-        "Пассивный — только смотрит и записывает, ничего не трогает (по умолчанию). Активный — выполняет твои правила. " +
-        "Совет: неделю поживи в пассивном, посмотри журнал, раздай правила, потом включи активный.",
-    "Если что-то не работает" to
-        "Нажми ✓ сверху → смотри, где ⚠️, жми «Исправить». На Samsung обязательно сними ограничение батареи, " +
-        "иначе телефон усыпит монитор. Если не помогло — «Настройки» → «8. Обслуживание» → «Журнал действий» → " +
-        "«Отправить»: там записано каждое действие программы и почему оно не получилось.",
-    "Рвётся звук в наушниках" to
-        "Включи монитор и выдай разрешение Bluetooth (значок ✓ → «Разрешение Bluetooth»). После обрыва открой " +
-        "Журнал → «Bluetooth/звук»: там с точным временем видно «Bluetooth-звук ПРЕРВАН» или «СВЯЗЬ ПОТЕРЯНА» и на " +
-        "какой частоте был Wi-Fi. Если «Wi-Fi 2,4 ГГц» — это и есть причина: Bluetooth и Wi-Fi 2,4 ГГц делят одно радио. " +
-        "Помогает: сеть 5 ГГц, в Параметрах разработчика «Аудиокодек Bluetooth» → AAC/SBC, выключить «Поиск устройств поблизости».",
-    "Безопасно ли это" to
-        "Программа ничего не отправляет в интернет (только по твоему нажатию узнаёт имя сайта). " +
-        "Системные службы по умолчанию не трогаются. Всё, что сделано правилом «жёстко» или кнопкой «Отключить», можно вернуть.",
+    tr("guide.015") to
+        tr("guide.016"),
+    tr("guide.017") to
+        tr("guide.018"),
+    tr("guide.019") to
+        tr("guide.020"),
+    tr("guide.021") to
+        tr("guide.022"),
+    tr("guide.023") to
+        tr("guide.024"),
+    tr("guide.025") to
+        tr("guide.026"),
+    tr("guide.027") to
+        tr("guide.028"),
+    tr("guide.029") to
+        tr("guide.030"),
+    tr("guide.031") to
+        tr("guide.032"),
+    tr("guide.033") to
+        tr("guide.034"),
+    tr("guide.035") to
+        tr("guide.036"),
+    tr("guide.037") to
+        tr("guide.038"),
 )
 
 @Composable
@@ -190,8 +167,8 @@ fun HelpDialog(vm: MainViewModel) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Справка", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = { vm.showHelp(false) }) { Text("Закрыть") }
+                    Text(tr("app.011"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    TextButton(onClick = { vm.showHelp(false) }) { Text(tr("app.012")) }
                 }
                 HELP.forEach { (t, body) ->
                     Spacer(Modifier.size(12.dp))
@@ -217,100 +194,107 @@ fun Onboarding(vm: MainViewModel, actions: UiActions) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(20.dp)) {
             LinearProgressIndicator(progress = { (step + 1f) / total }, modifier = Modifier.fillMaxWidth())
-            Text("Шаг ${step + 1} из $total", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+            Text(tr("guide.039", step + 1, total), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 when (step) {
                     0 -> {
-                        Text("Привет! Это android-pkill 👋", style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("guide.040"), style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.size(12.dp))
                         Text(
-                            "Он покажет все программы, которые работают на телефоне — даже спрятанные.\n\n" +
-                                "• кто их запустил\n• сколько едят памяти\n• куда ходят в интернет\n" +
-                                "• и даст их выключить или запретить навсегда.\n\nНастройка займёт пару минут.",
+                            tr("guide.041"),
                             style = MaterialTheme.typography.bodyLarge,
                         )
+                        Spacer(Modifier.size(16.dp))
+                        // Language first, so nobody has to find Settings in a language they cannot read.
+                        val langs by vm.languages.collectAsStateWithLifecycle()
+                        Text(tr("lang.title"), style = MaterialTheme.typography.titleMedium)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                        ) {
+                            langs.forEach { l ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = l.code == vm.activeLanguage,
+                                    onClick = {
+                                        if (l.code != vm.activeLanguage) {
+                                            vm.setLanguage(l.code)
+                                            actions.restartApp()
+                                        }
+                                    },
+                                    label = { Text(l.name) },
+                                )
+                            }
+                        }
                     }
                     1 -> {
-                        Text("Доступ к системе", style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("maint.001"), style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            "Сейчас: " + (backend?.type?.label ?: "нет"),
+                            tr("guide.042") + (backend?.type?.label ?: tr("app.007")),
                             style = MaterialTheme.typography.titleMedium,
                             color = if (backend != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         )
                         Spacer(Modifier.size(8.dp))
-                        Text("Есть root (Magisk/KernelSU)? Нажми «Проверить» и разреши запрос.", style = MaterialTheme.typography.bodyLarge)
-                        OutlinedButton(onClick = { vm.detect() }) { Text("Проверить") }
+                        Text(tr("guide.043"), style = MaterialTheme.typography.bodyLarge)
+                        OutlinedButton(onClick = { vm.detect() }) { Text(tr("guide.044")) }
                         Spacer(Modifier.size(12.dp))
                         Text(
-                            "Нет root? Тогда встроенный adb:\n1) нажми «Сопряжение» — откроются Параметры разработчика " +
-                                "(если их нет: Сведения о телефоне → Сведения о ПО → 7 раз «Номер сборки»);\n" +
-                                "2) включи «Отладка по Wi-Fi» → «Сопряжение по коду»;\n" +
-                                "3) опусти шторку и введи 6 цифр в уведомление android-pkill.",
+                            tr("guide.045"),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        Button(onClick = actions.startAdbPairing) { Text("Сопряжение") }
+                        Button(onClick = actions.startAdbPairing) { Text(tr("guide.003")) }
                         if (pairState.isNotBlank()) Text(pairState, color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.size(8.dp))
-                        Text("Можно пропустить — будет работать режим без root (меньше возможностей).", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("guide.046"), style = MaterialTheme.typography.bodySmall)
                     }
                     2 -> {
-                        Text("Разрешения", style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("guide.047"), style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.size(8.dp))
-                        ui.checks.filter { it.fix in setOf("usage", "notifications", "battery") || it.title in setOf("История использования", "Уведомления", "Батарея без ограничений") }
+                        ui.checks.filter { it.fix in setOf("usage", "notifications", "battery") || it.title in setOf(tr("maint.003"), tr("maint.005"), tr("maint.007")) }
                             .forEach { c -> CheckRow(c) { f -> runFix(f, vm, actions) {} } }
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            "История использования — видеть программы без root. Уведомления — кнопки «Разрешить/Запретить». " +
-                                "Батарея — чтобы телефон не усыплял сторожа (на Samsung это важно).\n\n" +
-                            "Если переключатель «История использования» серый («ограниченный доступ»): Настройки → Приложения → " +
-                            "android-pkill → ⋮ → «Разрешить ограниченные настройки». Нет пункта — выключи «Автоблокировщик». " +
-                            "Со встроенным adb этот доступ выдаётся сам.",
+                            tr("guide.048"),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        OutlinedButton(onClick = { vm.refreshChecks() }) { Text("Обновить") }
+                        OutlinedButton(onClick = { vm.refreshChecks() }) { Text(tr("guide.011")) }
                     }
                     3 -> {
-                        Text("Как работать", style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("guide.049"), style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            "Пассивный режим (рекомендую для начала): только смотрит и записывает, ничего не трогает.\n\n" +
-                                "Активный: выполняет твои правила — запрещённое выключает, про «спрашивать» присылает уведомление.",
+                            tr("guide.050"),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Spacer(Modifier.size(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (if (s.passive) Button(onClick = {}) { Text("✓ Пассивный") } else OutlinedButton(onClick = { vm.updateSettings { it.copy(passive = true) } }) { Text("Пассивный") })
-                            (if (!s.passive) Button(onClick = {}) { Text("✓ Активный") } else OutlinedButton(onClick = { vm.updateSettings { it.copy(passive = false) } }) { Text("Активный") })
+                            (if (s.passive) Button(onClick = {}) { Text(tr("guide.051")) } else OutlinedButton(onClick = { vm.updateSettings { it.copy(passive = true) } }) { Text(tr("guide.052")) })
+                            (if (!s.passive) Button(onClick = {}) { Text(tr("guide.053")) } else OutlinedButton(onClick = { vm.updateSettings { it.copy(passive = false) } }) { Text(tr("guide.054")) })
                         }
                         Spacer(Modifier.size(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Монитор (стартует сам при включении телефона)", Modifier.weight(1f))
+                            Text(tr("guide.055"), Modifier.weight(1f))
                             androidx.compose.material3.Switch(checked = s.monitorEnabled, onCheckedChange = { vm.setMonitor(it) })
                         }
                     }
                     else -> {
-                        Text("Готово ✅", style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("guide.056"), style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.size(12.dp))
                         Text(
-                            "Где что:\n• Процессы — всё, что работает. Нажми на строку — подробности и кнопки.\n" +
-                                "• Сеть — кто куда ходит.\n• Журнал — что происходило.\n• Правила — кому что можно.\n" +
-                                "• Настройки — всё подгоняется под тебя.\n\n" +
-                                "Значок ✓ сверху — проверка «что работает». Значок ? — справка.",
+                            tr("guide.057"),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (step > 0) OutlinedButton(onClick = { step-- }) { Text("Назад") }
+                if (step > 0) OutlinedButton(onClick = { step-- }) { Text(tr("guide.058")) }
                 Spacer(Modifier.weight(1f))
                 if (step < total - 1) {
-                    TextButton(onClick = { vm.finishOnboarding() }) { Text("Пропустить") }
-                    Button(onClick = { step++; vm.refreshChecks() }) { Text("Дальше") }
+                    TextButton(onClick = { vm.finishOnboarding() }) { Text(tr("guide.059")) }
+                    Button(onClick = { step++; vm.refreshChecks() }) { Text(tr("guide.060")) }
                 } else {
-                    Button(onClick = { vm.finishOnboarding() }) { Text("Начать") }
+                    Button(onClick = { vm.finishOnboarding() }) { Text(tr("guide.061")) }
                 }
             }
         }

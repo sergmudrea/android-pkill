@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.net.capture
 
+import io.github.sergmudrea.pkill.tr
 import io.github.sergmudrea.pkill.net.Ip4
 
 /** IPv4 + TCP parsing/building for the capture VPN. Pure Kotlin, unit-tested. */
@@ -185,6 +186,6 @@ object Sniff {
             append(' ').append(sb).append('\n')
             i += 16
         }
-        if (b.size > max) append("… ещё ${b.size - max} байт\n")
+        if (b.size > max) append(tr("packets.001", b.size - max))
     }
 }

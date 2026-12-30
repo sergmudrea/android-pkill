@@ -25,4 +25,10 @@ class UiActions(
     /** Android share sheet (Telegram, mail, …) with plain text. */
     val shareText: (String, String) -> Unit,
     val requestBluetooth: () -> Unit,
+    /** Save all texts of a language as JSON (a template for translators). */
+    val exportTranslation: (String) -> Unit,
+    /** Pick a translation JSON file and add it as a language. */
+    val importTranslation: () -> Unit,
+    /** Restart the app so a new language applies everywhere. */
+    val restartApp: () -> Unit,
 )

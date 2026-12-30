@@ -1,5 +1,7 @@
 package io.github.sergmudrea.pkill.proc
 
+import io.github.sergmudrea.pkill.tr
+
 /**
  * What the phone needs to work as a phone: calls, SMS, mobile network, Wi-Fi, Bluetooth, the system UI,
  * the home screen, the keyboard, storage and the core Google/Samsung services. These are grouped as
@@ -51,16 +53,16 @@ object Essentials {
 
 /** Process groups shown on the Processes tab, in display order. */
 enum class ProcGroup(val ru: String, val hint: String) {
-    ESSENTIAL("Основные для телефона", "связь, экран, клавиатура, сервисы — их не трогаем"),
-    OPEN("Открыты сейчас", "то, что на экране"),
-    SERVICE("Фоновые службы", "запустились, чтобы работать в фоне: синхронизация, музыка, слежение"),
-    EVENT("Проснулись по событию", "их разбудил сигнал системы или другой программы (включение, сеть, время…)"),
-    PROVIDER("Запущены другими программами", "у них попросили данные"),
-    OPENED_BEFORE("Открывал раньше", "ты их запускал, теперь висят в памяти"),
-    OTHER("Прочие в фоне", "причина запуска неизвестна"),
-    SYSTEM("Системные службы", "служебные программы Android и производителя"),
-    NATIVE("Системные демоны", "программы без значка: работают на уровне системы"),
-    KERNEL("Ядро", "потоки ядра Linux"),
+    ESSENTIAL(tr("essentials.001"), tr("essentials.002")),
+    OPEN(tr("essentials.003"), tr("essentials.004")),
+    SERVICE(tr("essentials.005"), tr("essentials.006")),
+    EVENT(tr("essentials.007"), tr("essentials.008")),
+    PROVIDER(tr("essentials.009"), tr("essentials.010")),
+    OPENED_BEFORE(tr("essentials.011"), tr("essentials.012")),
+    OTHER(tr("essentials.013"), tr("essentials.014")),
+    SYSTEM(tr("essentials.015"), tr("essentials.016")),
+    NATIVE(tr("essentials.017"), tr("essentials.018")),
+    KERNEL(tr("essentials.019"), tr("essentials.020")),
 }
 
 object Grouping {

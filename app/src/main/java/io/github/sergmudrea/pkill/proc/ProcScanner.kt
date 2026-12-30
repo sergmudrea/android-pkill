@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.proc
 
+import io.github.sergmudrea.pkill.tr
 import android.content.Context
 import io.github.sergmudrea.pkill.Graph
 import io.github.sergmudrea.pkill.shell.BackendType
@@ -24,7 +25,7 @@ class ProcScanner(private val ctx: Context) {
 
     suspend fun scan(deep: Boolean): ScanResult {
         val r = ShellManager.exec(asset("scan.sh"), 60_000)
-        if (r.out.isBlank()) return ScanResult(emptyList(), emptyMap(), error = r.err.trim().ifBlank { "пустой вывод" })
+        if (r.out.isBlank()) return ScanResult(emptyList(), emptyMap(), error = r.err.trim().ifBlank { tr("scan.001") })
 
         val s = ProcParser.sections(r.out)
         var rows = ProcParser.parsePs(s["PS"].orEmpty()).toMutableList()
@@ -38,7 +39,7 @@ class ProcScanner(private val ctx: Context) {
         }
         val lru = ProcParser.parseLru(s["LRU"].orEmpty())
         val events = s["EV"].orEmpty().mapNotNull(EventParser::parse).associateBy { it.pid }
-        if (rows.isEmpty()) return ScanResult(emptyList(), events, error = "не удалось прочитать процессы: ${r.err.trim()}")
+        if (rows.isEmpty()) return ScanResult(emptyList(), events, error = tr("scan.002", r.err.trim()))
 
         val exe = HashMap<Int, String>()
         val hidden = HashSet<Int>()
@@ -156,8 +157,8 @@ class ProcScanner(private val ctx: Context) {
             boundBy = ProcParser.boundClients(s["SVC"].orEmpty(), p.pid),
             broadcasts = if (pkg != null) ProcParser.broadcastsFor(s["BC"].orEmpty(), pkg) else emptyList(),
             note = when {
-                !p.isApp -> "Нативный процесс: его запускает init или демон — смотри цепочку родителей."
-                start == null -> "Событие старта не найдено (процесс старше буфера logcat)."
+                !p.isApp -> tr("scan.003")
+                start == null -> tr("scan.004")
                 else -> null
             },
             memory = s["MEM"].orEmpty().map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotBlank() }.distinct(),
@@ -170,9 +171,10 @@ class ProcScanner(private val ctx: Context) {
     suspend fun capture(ips: List<String>, seconds: Int, toFile: Boolean): ShellResult {
         val hosts = ips.filter { Names.safeIp(it) }.distinct().take(16)
         val filter = if (hosts.isEmpty()) "" else "'(" + hosts.joinToString(" or ") { "host $it" } + ")'"
-        val find = "T=\$(command -v tcpdump 2>/dev/null); " +
-            "[ -z \"\$T\" ] && for x in /system/bin/tcpdump /system/xbin/tcpdump /data/adb/modules/*/system/bin/tcpdump /data/adb/modules/*/system/xbin/tcpdump /data/local/tmp/tcpdump; do [ -x \"\$x\" ] && T=\$x && break; done; " +
-            "[ -z \"\$T\" ] && { echo 'tcpdump не найден на устройстве' >&2; exit 3; }\n"
+        val find = "T=\$(command -v tcpdump 2>/dev/null); [ -z \"\$T\" ] && for x in /system/bin/tcpdump /system/xbin/tcpdump " +
+            "/data/adb/modules/*/system/bin/tcpdump /data/adb/modules/*/system/xbin/tcpdump /data/local/tmp/tcpdump; do " +
+            "[ -x \"\$x\" ] && T=\$x && break; done; " +
+            "[ -z \"\$T\" ] && { echo 'tcpdump not found on the device' >&2; exit 3; }\n"
         val sec = seconds.coerceIn(5, 300)
         val cmd = if (toFile) {
             val path = "/sdcard/Download/pkill_${System.currentTimeMillis() / 1000}.pcap"

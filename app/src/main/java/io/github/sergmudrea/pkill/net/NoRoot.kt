@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.net
 
+import io.github.sergmudrea.pkill.tr
 import android.app.AppOpsManager
 import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
@@ -81,8 +82,8 @@ object NoRoot {
             if (t[0] + t[1] == 0L) continue
             val pkgs = runCatching { pm.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty()
             val key = when {
-                uid == -5 -> "(раздача интернета)"
-                uid == -4 -> "(удалённые приложения)"
+                uid == -5 -> tr("noroot2.001")
+                uid == -4 -> tr("noroot2.002")
                 uid == 1000 -> "android (system)"
                 pkgs.size == 1 -> pkgs[0]
                 pkgs.isEmpty() -> "uid $uid"

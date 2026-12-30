@@ -1,5 +1,6 @@
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import android.app.Application
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -27,6 +28,7 @@ import io.github.sergmudrea.pkill.shell.ShellManager
 import io.github.sergmudrea.pkill.shell.ShellResult
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +98,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun becomeOwner() = viewModelScope.launch {
         if (ShellManager.backend.value == null) {
-            toast("Нужен доступ adb: встроенный adb, Shizuku или root")
+            toast(tr("vm.001"))
             return@launch
         }
         val app = getApplication<Application>()
@@ -105,14 +107,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.owner) {
             io.github.sergmudrea.pkill.admin.DeviceOwner.setLogging(app, true)
             refreshOwner()
-            toast("android-pkill — владелец устройства. Системные журналы включены. Можно вернуть аккаунты.")
+            toast(tr("vm.002"))
         } else {
             val msg = r.out.ifBlank { r.err }.trim()
             _ui.update {
                 it.copy(
-                    textDialog = "Не получилось назначить" to (
-                        msg + "\n\nЕсли написано про accounts — удали все аккаунты в Настройки → Учётные записи " +
-                            "и попробуй снова. Если «already has a device owner» — на телефоне уже есть корпоративное управление."
+                    textDialog = tr("vm.003") to (
+                        msg + tr("vm.004")
                         ),
                 )
             }
@@ -122,7 +123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun releaseOwner() {
         val ok = io.github.sergmudrea.pkill.admin.DeviceOwner.release(getApplication())
         refreshOwner()
-        toast(if (ok) "Режим владельца снят" else "Не удалось снять режим")
+        toast(if (ok) tr("vm.005") else tr("vm.006"))
     }
 
     fun setOwnerLogging(on: Boolean) {
@@ -132,7 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun suspendApp(pkg: String, on: Boolean) {
         val ok = io.github.sergmudrea.pkill.admin.DeviceOwner.suspend(getApplication(), pkg, on)
-        toast(if (!ok) "Не удалось (системные приложения приостановить нельзя)" else if (on) "$pkg приостановлено: запустить нельзя" else "$pkg снова доступно")
+        toast(if (!ok) tr("vm.007") else if (on) tr("vm.008", pkg) else tr("vm.009", pkg))
     }
 
     fun isSuspended(pkg: String) = io.github.sergmudrea.pkill.admin.DeviceOwner.isSuspended(getApplication(), pkg)
@@ -158,7 +159,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showDiagnostics() {
         val text = io.github.sergmudrea.pkill.maint.Maintenance.diagnostics(getApplication(), _ui.value.moduleInstalled)
-        _ui.update { it.copy(textDialog = "Диагностика" to text) }
+        _ui.update { it.copy(textDialog = tr("guide.012") to text) }
     }
 
     fun finishOnboarding() = Graph.settings.update { it.copy(onboarded = true) }
@@ -166,12 +167,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetSettings() {
         Graph.settings.reset(keepAccess = true)
-        toast("Настройки сброшены")
+        toast(tr("vm.010"))
     }
 
     fun forgetAdb() {
         io.github.sergmudrea.pkill.shell.AdbBackend.forget()
-        toast("Сопряжение забыто")
+        toast(tr("vm.011"))
     }
 
     fun toggleLogCat(c: io.github.sergmudrea.pkill.rules.LogCat) = Graph.settings.update {
@@ -185,7 +186,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun keepForever(pkg: String) {
         Graph.settings.update { it.copy(cleanKeep = it.cleanKeep + pkg) }
         _ui.update { st -> st.copy(cleanPlan = st.cleanPlan?.filter { it.pkg != pkg }) }
-        toast("$pkg добавлено в «не трогать»")
+        toast(tr("vm.012", pkg))
     }
 
     fun removeKeep(pkg: String) = Graph.settings.update { it.copy(cleanKeep = it.cleanKeep - pkg) }
@@ -198,7 +199,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** What "Очистить память" would close: every user app except essentials and the keep-list. */
     fun prepareClean() = viewModelScope.launch {
         if (ShellManager.backend.value == null && android.os.Build.VERSION.SDK_INT >= 34) {
-            toast("Без доступа Android 14+ не даёт закрывать чужие приложения. Подключи встроенный adb (Настройки → 1)")
+            toast(tr("vm.013"))
             return@launch
         }
         val s = settings.value
@@ -226,7 +227,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .map { CleanTarget(it.pkg, it.label, 0, 0) }
             }
         }
-        if (plan.isEmpty()) toast("Нечего закрывать: работают только основные и те, что в «не трогать»")
+        if (plan.isEmpty()) toast(tr("vm.014"))
         _ui.update { it.copy(cleanPlan = plan.takeIf { p -> p.isNotEmpty() }) }
     }
 
@@ -246,7 +247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelClean() = _ui.update { it.copy(cleanPlan = null) }
 
     fun clean(pkgs: List<String>) = viewModelScope.launch {
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "очистка памяти: ${pkgs.size} приложений: ${pkgs.joinToString().take(400)}")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("vm.015", pkgs.size, pkgs.joinToString().take(400)))
         _ui.update { it.copy(cleanPlan = null, cleaning = true) }
         val app = getApplication<Application>()
         val before = _ui.value.procs.sumOf { it.rssKb }
@@ -260,13 +261,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val r = scanner.scan(false)
             _ui.update { it.copy(procs = r.procs, events = r.events, net = r.net ?: it.net) }
             val freed = (before - r.procs.sumOf { it.rssKb }).coerceAtLeast(0)
-            toast("Закрыто приложений: ${pkgs.size}. Освободилось ≈ ${io.github.sergmudrea.pkill.proc.fmtBytes(freed * 1024)}")
+            toast(tr("vm.016", pkgs.size, io.github.sergmudrea.pkill.proc.fmtBytes(freed * 1024)))
         } else {
             val am = app.getSystemService(android.app.ActivityManager::class.java)
             pkgs.forEach { p -> runCatching { am.killBackgroundProcesses(p) } }
             toast(
-                if (android.os.Build.VERSION.SDK_INT >= 34) "Без доступа Android 14+ не даёт закрывать чужие приложения — настрой встроенный adb"
-                else "Отправлено закрытие фоновых процессов: ${pkgs.size}",
+                if (android.os.Build.VERSION.SDK_INT >= 34) tr("vm.017")
+                else tr("vm.018", pkgs.size),
             )
         }
         _ui.update { it.copy(cleaning = false) }
@@ -302,14 +303,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun adbPaired() = io.github.sergmudrea.pkill.shell.AdbBackend.isPaired
 
     fun connectAdb() = viewModelScope.launch {
-        toast("Подключаюсь к встроенному adb…")
+        toast(tr("vm.019"))
         val ok = withContext(Dispatchers.IO) { io.github.sergmudrea.pkill.shell.AdbBackend.connect() }
         if (ok) {
             io.github.sergmudrea.pkill.shell.ShellManager.adopt(io.github.sergmudrea.pkill.shell.AdbBackend)
-            toast("Встроенный adb подключён")
+            toast(tr("vm.020"))
             scan(false)
         } else {
-            toast("Не подключилось: включи «Отладку по Wi-Fi» (нужен Wi-Fi) или сделай сопряжение")
+            toast(tr("vm.021"))
         }
     }
 
@@ -344,12 +345,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun actionLogText(): String = io.github.sergmudrea.pkill.ActionLog.text()
 
     fun showActionLog() {
-        _ui.update { it.copy(textDialog = "Журнал действий" to io.github.sergmudrea.pkill.ActionLog.text().takeLast(60_000)) }
+        _ui.update { it.copy(textDialog = tr("guide.014") to io.github.sergmudrea.pkill.ActionLog.text().takeLast(60_000)) }
     }
 
     fun clearActionLog() {
         io.github.sergmudrea.pkill.ActionLog.clear()
-        toast("Журнал действий очищен")
+        toast(tr("vm.022"))
     }
 
     private val uidNames = HashMap<Int, String>()
@@ -377,18 +378,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun capture(ips: List<String>, seconds: Int, toFile: Boolean) {
         if (_ui.value.capturing) return
         if (ShellManager.type != BackendType.ROOT) {
-            toast("Захват пакетов нужен root и tcpdump на телефоне")
+            toast(tr("vm.023"))
             return
         }
         viewModelScope.launch {
             _ui.update { it.copy(capturing = true) }
-            toast(if (toFile) "Пишу pcap $seconds с…" else "Слушаю пакеты $seconds с…")
+            toast(if (toFile) tr("vm.024", seconds) else tr("vm.025", seconds))
             val r = scanner.capture(ips, seconds, toFile)
-            val text = (r.out.ifBlank { r.err }).trim().ifBlank { "пакетов не поймано" }
+            val text = (r.out.ifBlank { r.err }).trim().ifBlank { tr("vm.026") }
             _ui.update {
                 it.copy(
                     capturing = false,
-                    textDialog = (if (toFile) "Файл pcap (открыть в Wireshark)" else "Пакеты: время, откуда → куда, протокол, длина") to text.takeLast(60_000),
+                    textDialog = (if (toFile) tr("vm.027") else tr("vm.028")) to text.takeLast(60_000),
                 )
             }
         }
@@ -401,10 +402,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showBootLog() = viewModelScope.launch {
         val r = ShellManager.exec(
-            "D=/data/adb/pkill; echo \"== ранний старт (модуль) ==\"; tail -n 400 \$D/boot.log 2>/dev/null || echo 'нет — модуль не установлен'; " +
-                "echo; echo \"== события после загрузки ==\"; tail -n 300 \$D/events.log 2>/dev/null",
+            "D=/data/adb/pkill; echo \"== early start (module) ==\"; tail -n 400 \$D/boot.log 2>/dev/null || echo 'none: the module is not installed'; " +
+                "echo; echo \"== events after boot ==\"; tail -n 300 \$D/events.log 2>/dev/null",
         )
-        _ui.update { it.copy(textDialog = "Журнал загрузки" to (r.out.ifBlank { r.err.ifBlank { "нужен root" } }).takeLast(80_000)) }
+        _ui.update { it.copy(textDialog = tr("vm.030") to (r.out.ifBlank { r.err.ifBlank { tr("enforcer.004") } }).takeLast(80_000)) }
     }
 
     private suspend fun checkModule() {
@@ -424,18 +425,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun report(what: String, r: ShellResult) {
         val detail = r.err.trim().ifBlank { r.out.trim() }.take(160)
-        io.github.sergmudrea.pkill.ActionLog.add("RESULT", "$what → код ${r.code} ${detail}")
+        io.github.sergmudrea.pkill.ActionLog.add("RESULT", tr("vm.031", what, r.code, detail))
         val why = when {
-            r.code == -2 -> "нет ответа вовремя (попробуй ещё раз)"
+            r.code == -2 -> tr("vm.032")
             detail.isNotBlank() -> detail
-            else -> "код ${r.code}"
+            else -> tr("vm.033", r.code)
         }
-        toast(if (r.ok) "$what: готово" else "$what: не получилось — $why")
+        toast(if (r.ok) tr("vm.034", what) else tr("vm.035", what, why))
     }
 
     fun detect() = viewModelScope.launch {
         val t = ShellManager.detect(settings.value.backendPref)
-        toast("Доступ: ${t.label}")
+        toast(tr("vm.036", t.label))
         scan(false)
         checkModule()
     }
@@ -454,7 +455,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     net = r.net ?: it.net,
                 )
             }
-            if (deep) toast("Глубокое сканирование: скрытых ${r.hiddenCount}, подозрительных ${r.procs.count { it.suspicious }}")
+            if (deep) toast(tr("vm.037", r.hiddenCount, r.procs.count { it.suspicious }))
         }
     }
 
@@ -468,9 +469,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun signal(p: ProcInfo, sig: Sig) = viewModelScope.launch {
         val root = ShellManager.type == BackendType.ROOT
         val ownable = p.uid == 2000 // processes of the adb shell user itself
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "кнопка ${sig.ru} → ${p.name} pid=${p.pid} uid=${p.uid} доступ=${ShellManager.type}")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("vm.038", sig.ru, p.name, p.pid, p.uid, ShellManager.type))
         if (ShellManager.backend.value == null) {
-            toast("Нет доступа: настрой root или встроенный adb (Настройки → 1)")
+            toast(tr("vm.039"))
             return@launch
         }
         if (root || ownable) {
@@ -480,10 +481,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 pkg != null && (sig == Sig.KILL || sig == Sig.TERM) -> {
                     val r = if (sig == Sig.KILL) Enforcer.forceStop(pkg) else ShellManager.exec("am kill $pkg")
-                    report(if (sig == Sig.KILL) "Закрыто приложение $pkg" else "Выгружено из фона $pkg", r)
+                    report(if (sig == Sig.KILL) tr("vm.040", pkg) else tr("vm.041", pkg), r)
                 }
-                sig == Sig.STOP || sig == Sig.CONT -> toast("Заморозка процесса работает только с root")
-                else -> toast("Это системный процесс (uid ${p.uid}): без root его закрыть нельзя")
+                sig == Sig.STOP || sig == Sig.CONT -> toast(tr("vm.042"))
+                else -> toast(tr("vm.043", p.uid))
             }
         }
         if (sig == Sig.KILL || sig == Sig.TERM) {
@@ -493,20 +494,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun forceStop(pkg: String) = viewModelScope.launch {
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "кнопка Force-stop → $pkg")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("vm.044", pkg))
         report("force-stop $pkg", Enforcer.forceStop(pkg))
         scan(false)
     }
 
     fun setAppEnabled(pkg: String, enabled: Boolean) = viewModelScope.launch {
-        report(if (enabled) "Включено $pkg" else "Отключено $pkg", Enforcer.setAppEnabled(pkg, enabled))
+        report(if (enabled) tr("vm.045", pkg) else tr("vm.046", pkg), Enforcer.setAppEnabled(pkg, enabled))
     }
 
     fun setRule(key: String, policy: Policy?) {
         val k = key.trim()
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "правило $k → ${policy?.name ?: "удалено"}")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("vm.048", k, policy?.name ?: tr("vm.047")))
         if (!Names.safe(k)) {
-            toast("Недопустимое имя: «$k»")
+            toast(tr("vm.049", k))
             return
         }
         if (policy == null) {
@@ -528,8 +529,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val apply = on && r.policy == Policy.DENY
             val res = Enforcer.harden(key, apply)
             when {
-                on && !apply -> toast("«Жёстко» включится, когда правило будет «запрещать» (сейчас: ${r.policy.ru})")
-                else -> report(if (apply) "Фон и автозапуск запрещены для $key" else "Фон снова разрешён для $key", res)
+                on && !apply -> toast(tr("vm.050", r.policy.ru))
+                else -> report(if (apply) tr("vm.051", key) else tr("vm.052", key), res)
             }
         }
     }
@@ -544,8 +545,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearLog() = Graph.events.clear()
 
+    // ---------------------------------------------------------------- language
+    private val _languages = MutableStateFlow(io.github.sergmudrea.pkill.I18n.languages(getApplication()))
+    val languages: StateFlow<List<io.github.sergmudrea.pkill.I18n.Language>> = _languages
+
+    /** Code of the language whose texts are on screen right now. */
+    val activeLanguage: String get() = io.github.sergmudrea.pkill.I18n.code
+
+    fun missingKeys(code: String) = io.github.sergmudrea.pkill.I18n.missing(getApplication(), code)
+
+    /** Saves the choice; the screen asks to restart so every text switches. */
+    fun setLanguage(code: String) {
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "language: $code")
+        Graph.settings.update { it.copy(language = code) }
+    }
+
+    fun languageImported(lang: io.github.sergmudrea.pkill.I18n.Language) {
+        _languages.value = io.github.sergmudrea.pkill.I18n.languages(getApplication())
+        toast(tr("lang.imported", lang.name, lang.keys))
+    }
+
+    fun removeTranslation(code: String) {
+        io.github.sergmudrea.pkill.I18n.remove(getApplication(), code)
+        if (Graph.settings.state.value.language == code) Graph.settings.update { it.copy(language = io.github.sergmudrea.pkill.I18n.MAIN) }
+        _languages.value = io.github.sergmudrea.pkill.I18n.languages(getApplication())
+    }
+
     fun setMonitor(on: Boolean) {
-        io.github.sergmudrea.pkill.ActionLog.add("UI", "монитор ${if (on) "вкл" else "выкл"}")
+        io.github.sergmudrea.pkill.ActionLog.add("UI", tr("vm.055", if (on) tr("vm.053") else tr("vm.054")))
         Graph.settings.update { it.copy(monitorEnabled = on) }
         if (on) startMonitor() else getApplication<Application>().stopService(Intent(getApplication(), MonitorService::class.java))
     }

@@ -2,6 +2,7 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -66,15 +67,15 @@ import io.github.sergmudrea.pkill.rules.Policy
 import io.github.sergmudrea.pkill.rules.Rule
 
 enum class ProcFilter(val ru: String) {
-    HIDDEN("Скрытые / фон"),
-    SUSPICIOUS("Подозрительные"),
-    APPS("Приложения"),
-    NATIVE("Нативные"),
-    KERNEL("Ядро"),
-    ALL("Все"),
+    HIDDEN(tr("procs.001")),
+    SUSPICIOUS(tr("procs.002")),
+    APPS(tr("procs.003")),
+    NATIVE(tr("procs.004")),
+    KERNEL(tr("essentials.019")),
+    ALL(tr("procs.005")),
 }
 
-enum class ProcSort(val ru: String) { RISK("риск"), MEMORY("память"), NET("сеть"), NAME("имя") }
+enum class ProcSort(val ru: String) { RISK(tr("procs.006")), MEMORY(tr("procs.007")), NET(tr("events.014")), NAME(tr("procs.008")) }
 
 private fun ProcInfo.matches(f: ProcFilter): Boolean = when (f) {
     ProcFilter.ALL -> true
@@ -94,13 +95,13 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
     if (backend == null && ui.procs.isEmpty() && !ui.scanning) {
         Column(Modifier.fillMaxSize()) {
             Text(
-                "Полный список процессов — с root или Shizuku (Настройки). Ниже то, что видно без них.",
+                tr("procs.009"),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             )
             if (ui.usageAccess) {
                 OutlinedButton(onClick = { vm.prepareClean() }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                    Text("🧹 Очистить память")
+                    Text(tr("procs.010"))
                 }
             }
             AppsPanel(vm, actions)
@@ -138,7 +139,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             leadingIcon = { Icon(Icons.Default.Search, null) },
-            placeholder = { Text("имя, пакет, cmdline или PID") },
+            placeholder = { Text(tr("procs.011")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         )
@@ -156,12 +157,12 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text("Обновить") }
-            OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text("Вскрыть") }
-            Button(onClick = { vm.prepareClean() }, enabled = !ui.scanning && !ui.cleaning) { Text("🧹 Очистить память") }
+            OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning) { Text(tr("guide.011")) }
+            OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning) { Text(tr("procs.012")) }
+            Button(onClick = { vm.prepareClean() }, enabled = !ui.scanning && !ui.cleaning) { Text(tr("procs.010")) }
         }
         if (ui.deep) Text(
-            "Глубокое сканирование: скрытых ${ui.hiddenCount}",
+            tr("procs.013", ui.hiddenCount),
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
@@ -171,7 +172,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("${shown.size} шт · ${totalMb} МБ · ", style = MaterialTheme.typography.labelMedium)
+            Text(tr("procs.014", shown.size, totalMb), style = MaterialTheme.typography.labelMedium)
             ProcSort.entries.forEach { o ->
                 FilterChip(selected = sort == o, onClick = { sort = o }, label = { Text(o.ru) })
             }
@@ -179,7 +180,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
         if (ui.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
         ui.error?.let {
             Text(
-                "Ошибка: $it\nНужен root (Magisk/KernelSU) или запущенный Shizuku — см. вкладку «Настройки».",
+                tr("procs.015", it),
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(12.dp),
             )
@@ -232,13 +233,13 @@ private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
     val total = plan.filter { picked[it.pkg] == true }.sumOf { it.memKb }
     AlertDialog(
         onDismissRequest = { vm.cancelClean() },
-        title = { Text("Очистить память") },
+        title = { Text(tr("guide.021")) },
         text = {
             Column {
                 Text(
-                    "Закрою ${picked.count { it.value }} из ${plan.size} приложений" +
-                        (if (total > 0) ", освободится ≈ ${fmtBytes(total * 1024)}" else "") +
-                        ". Основные для телефона и список «не трогать» остаются. Сними галочку, если что-то закрывать не надо; 📌 — не трогать никогда.",
+                    tr("procs.016", picked.count { it.value }, plan.size) +
+                        (if (total > 0) tr("procs.017", fmtBytes(total * 1024)) else "") +
+                        tr("procs.018"),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.size(6.dp))
@@ -261,9 +262,9 @@ private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { vm.clean(picked.filterValues { it }.keys.toList()) }) { Text("Очистить") }
+            TextButton(onClick = { vm.clean(picked.filterValues { it }.keys.toList()) }) { Text(tr("noroot.023")) }
         },
-        dismissButton = { TextButton(onClick = { vm.cancelClean() }) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = { vm.cancelClean() }) { Text(tr("screens.028")) } },
     )
 }
 
@@ -271,14 +272,14 @@ private fun CleanDialog(vm: MainViewModel, plan: List<CleanTarget>) {
 private fun startLine(e: io.github.sergmudrea.pkill.proc.StartEvent?): String? {
     e ?: return null
     val why = when {
-        "service" in e.type -> "служба"
-        "broadcast" in e.type -> "событие"
-        "provider" in e.type -> "запрос данных"
-        "activity" in e.type -> "экран"
+        "service" in e.type -> tr("procs.019")
+        "broadcast" in e.type -> tr("procs.020")
+        "provider" in e.type -> tr("procs.021")
+        "activity" in e.type -> tr("events.010")
         else -> e.type
     }
     val comp = e.component.substringAfter('/').substringAfterLast('.').ifBlank { e.component }
-    return "запуск: $why ${comp.take(40)} · ${fmtTime(e.timeMs).substringAfter(' ')}"
+    return tr("procs.022", why, comp.take(40), fmtTime(e.timeMs).substringAfter(' '))
 }
 
 @Composable
@@ -324,7 +325,7 @@ private fun KV(k: String, v: String?) {
 @Composable
 fun PolicyChips(current: Policy?, allowNone: Boolean, onPick: (Policy?) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (allowNone) FilterChip(selected = current == null, onClick = { onPick(null) }, label = { Text("нет правила") })
+        if (allowNone) FilterChip(selected = current == null, onClick = { onPick(null) }, label = { Text(tr("procs.023")) })
         Policy.entries.forEach { pol ->
             FilterChip(selected = current == pol, onClick = { onPick(pol) }, label = { Text(pol.ru) })
         }
@@ -337,7 +338,7 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var expl by remember(p.pid) { mutableStateOf<Explanation?>(null) }
     var confirmDisable by remember { mutableStateOf(false) }
-    LaunchedEffect(p.pid) { expl = runCatching { vm.explain(p) }.getOrNull() ?: Explanation(emptyList(), null, emptyList(), emptyList(), "не удалось получить данные") }
+    LaunchedEffect(p.pid) { expl = runCatching { vm.explain(p) }.getOrNull() ?: Explanation(emptyList(), null, emptyList(), emptyList(), tr("procs.024")) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(
@@ -346,7 +347,7 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
             val lbl = vm.appLabel(p.name)
             Text(lbl ?: p.name, style = MaterialTheme.typography.titleLarge)
             if (lbl != null) Text(p.name, style = MaterialTheme.typography.bodySmall)
-            Text("${p.kind.ru} · состояние ${p.state}", style = MaterialTheme.typography.labelMedium)
+            Text(tr("procs.025", p.kind.ru, p.state), style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.size(8.dp))
             p.flags.forEach { f ->
                 Text(
@@ -357,29 +358,29 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
             }
             Spacer(Modifier.size(8.dp))
             KV("PID / PPID / UID", "${p.pid} / ${p.ppid} / ${p.uid}")
-            KV("Команда", p.args)
-            KV("Исполняемый файл", p.exe ?: "— (нужно глубокое сканирование с root)")
-            KV("Состояние ActivityManager", p.amState)
-            KV("Память (RSS)", if (p.rssKb > 0) fmtBytes(p.rssKb * 1024) else null)
+            KV(tr("procs.026"), p.args)
+            KV(tr("procs.027"), p.exe ?: tr("procs.028"))
+            KV(tr("procs.029"), p.amState)
+            KV(tr("procs.030"), if (p.rssKb > 0) fmtBytes(p.rssKb * 1024) else null)
 
-            Text("Кто запустил и кто держит", style = MaterialTheme.typography.titleMedium)
+            Text(tr("procs.031"), style = MaterialTheme.typography.titleMedium)
             val e = expl
             if (e == null) {
                 CircularProgressIndicator(Modifier.padding(8.dp))
             } else {
-                KV("Цепочка родителей", e.chain.joinToString("  →  ") { "${it.second}(${it.first})" })
+                KV(tr("procs.032"), e.chain.joinToString("  →  ") { "${it.second}(${it.first})" })
                 e.start?.let { s ->
                     KV(
-                        "Причина старта (ActivityManager)",
+                        tr("procs.033"),
                         "${fmtTime(s.timeMs)}  ${s.type}\n${s.component.ifBlank { "—" }}",
                     )
                 }
                 if (e.boundBy.isNotEmpty()) KV(
-                    "Его держат живым (привязались к его службам)",
+                    tr("procs.034"),
                     e.boundBy.joinToString("\n") { b -> vm.appLabel(b.substringBefore(' '))?.let { "$it — $b" } ?: b },
                 )
                 if (e.broadcasts.isNotEmpty()) KV(
-                    "Его будили события: событие ← кто отправил",
+                    tr("procs.035"),
                     e.broadcasts.joinToString("\n") { b ->
                         val sender = b.substringAfter("← ", "")
                         vm.appLabel(sender)?.let { "$b ($it)" } ?: b
@@ -388,92 +389,91 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
                 e.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
                 Spacer(Modifier.size(8.dp))
-                Text("Память", style = MaterialTheme.typography.titleMedium)
-                KV("Подробно (Pss — реальная доля, Swap — выгружено)", e.memory.joinToString("\n").ifBlank { "нет данных (нужен root для чужих процессов)" })
+                Text(tr("procs.036"), style = MaterialTheme.typography.titleMedium)
+                KV(tr("procs.037"), e.memory.joinToString("\n").ifBlank { tr("procs.038") })
 
-                Text("Сеть", style = MaterialTheme.typography.titleMedium)
-                e.traffic?.let { KV("Трафик uid ${p.uid} (с загрузки / за период netstats)", "↓ ${fmtBytes(it.rxBytes)}   ↑ ${fmtBytes(it.txBytes)}") }
+                Text(tr("app.002"), style = MaterialTheme.typography.titleMedium)
+                e.traffic?.let { KV(tr("procs.039", p.uid), "↓ ${fmtBytes(it.rxBytes)}   ↑ ${fmtBytes(it.txBytes)}") }
                 val remote = e.conns.filter { it.isRemote }
                 if (e.conns.isEmpty()) {
-                    Text("Открытых сокетов нет", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("procs.040"), style = MaterialTheme.typography.bodySmall)
                 } else {
                     KV(
-                        "Соединения: протокол · локальный → удалённый · состояние",
+                        tr("procs.041"),
                         e.conns.take(60).joinToString("\n") { "${it.proto} ${it.local} → ${it.remote} ${it.state}" },
                     )
                 }
                 if (remote.isNotEmpty()) {
                     val ips = remote.filter { !it.isLoopback }.map { it.remoteIp }.distinct()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { vm.capture(ips, 15, false) }, enabled = !ui.capturing) { Text("Пакеты 15 с") }
-                        OutlinedButton(onClick = { vm.capture(ips, 60, true) }, enabled = !ui.capturing) { Text("pcap 60 с") }
+                        OutlinedButton(onClick = { vm.capture(ips, 15, false) }, enabled = !ui.capturing) { Text(tr("procs.042")) }
+                        OutlinedButton(onClick = { vm.capture(ips, 60, true) }, enabled = !ui.capturing) { Text(tr("procs.043")) }
                     }
                     Text(
-                        "Захват по адресам этого процесса (root + tcpdump). pcap сохраняется в Download — открой в Wireshark.",
+                        tr("procs.044"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 p.pkg?.let { pkg ->
-                    OutlinedButton(onClick = { actions.pcapdroid(pkg) }) { Text("Ловить пакеты этого приложения (без root)") }
+                    OutlinedButton(onClick = { actions.pcapdroid(pkg) }) { Text(tr("procs.045")) }
                 }
             }
 
             Spacer(Modifier.size(12.dp))
-            Text("Действия", style = MaterialTheme.typography.titleMedium)
+            Text(tr("procs.046"), style = MaterialTheme.typography.titleMedium)
             val backend by vm.backend.collectAsStateWithLifecycle()
             val root = backend?.type == io.github.sergmudrea.pkill.shell.BackendType.ROOT
             if (root) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text("Попросить закрыться") }
+                    OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text(tr("procs.047")) }
                     Button(
                         onClick = { vm.signal(p, Sig.KILL); onDismiss() },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Убить сразу") }
+                    ) { Text(tr("procs.048")) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.signal(p, Sig.STOP) }) { Text("Заморозить") }
-                    OutlinedButton(onClick = { vm.signal(p, Sig.CONT) }) { Text("Разморозить") }
+                    OutlinedButton(onClick = { vm.signal(p, Sig.STOP) }) { Text(tr("procs.049")) }
+                    OutlinedButton(onClick = { vm.signal(p, Sig.CONT) }) { Text(tr("procs.050")) }
                 }
             } else if (p.pkg != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text("Выгрузить из фона") }
+                    OutlinedButton(onClick = { vm.signal(p, Sig.TERM) }) { Text(tr("procs.051")) }
                     Button(
                         onClick = { vm.signal(p, Sig.KILL); onDismiss() },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Закрыть приложение") }
+                    ) { Text(tr("procs.052")) }
                 }
                 Text(
-                    "Без root Android не даёт убивать процессы по номеру — приложение закрывается системным способом " +
-                        "(как «Остановить» в настройках). Заморозка — только с root.",
+                    tr("procs.053"),
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
                 Text(
-                    "Это системный процесс. Закрыть или заморозить его можно только с root.",
+                    tr("procs.054"),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             p.pkg?.let { pkg ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (root) OutlinedButton(onClick = { vm.forceStop(pkg); onDismiss() }) { Text("Закрыть приложение") }
-                    TextButton(onClick = { confirmDisable = true }) { Text("Отключить приложение") }
+                    if (root) OutlinedButton(onClick = { vm.forceStop(pkg); onDismiss() }) { Text(tr("procs.052")) }
+                    TextButton(onClick = { confirmDisable = true }) { Text(tr("procs.055")) }
                 }
                 if (ui.owner) {
                     var susp by remember(pkg) { mutableStateOf(vm.isSuspended(pkg)) }
                     OutlinedButton(onClick = { vm.suspendApp(pkg, !susp); susp = vm.isSuspended(pkg) }) {
-                        Text(if (susp) "Вернуть приложение" else "Приостановить совсем (владелец устройства)")
+                        Text(if (susp) tr("noroot.016") else tr("procs.056"))
                     }
                 }
             }
 
             Spacer(Modifier.size(12.dp))
-            Text("Правило запуска для «${p.ruleKey}»", style = MaterialTheme.typography.titleMedium)
+            Text(tr("procs.057", p.ruleKey), style = MaterialTheme.typography.titleMedium)
             PolicyChips(rule?.policy, allowNone = true) { vm.setRule(p.ruleKey, it) }
             if (rule != null && p.pkg != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = rule.harden, onCheckedChange = { vm.setHarden(rule.key, it) })
                     Text(
-                        "  Жёстко: запрет фона и автозапуска (appops + «глубокий сон»; с root — ещё и приёмники загрузки)",
+                        tr("procs.058"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -485,18 +485,16 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
         val pkg = p.pkg ?: return
         AlertDialog(
             onDismissRequest = { confirmDisable = false },
-            title = { Text("Отключить $pkg?") },
+            title = { Text(tr("procs.059", pkg)) },
             text = {
                 Text(
-                    "pm disable-user: приложение пропадёт из лаунчера и не сможет запускаться вообще, " +
-                        "пока не включишь его обратно (вкладка «Правила» → включить, или adb: pm enable $pkg). " +
-                        "Отключение системного пакета может сломать систему.",
+                    tr("procs.060", pkg),
                 )
             },
             confirmButton = {
-                TextButton(onClick = { vm.setAppEnabled(pkg, false); confirmDisable = false }) { Text("Отключить") }
+                TextButton(onClick = { vm.setAppEnabled(pkg, false); confirmDisable = false }) { Text(tr("procs.061")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDisable = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { confirmDisable = false }) { Text(tr("screens.028")) } },
         )
     }
 }

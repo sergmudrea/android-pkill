@@ -1,22 +1,24 @@
 package io.github.sergmudrea.pkill.proc
 
+import io.github.sergmudrea.pkill.tr
+
 enum class ProcKind(val ru: String) {
-    KERNEL("ядро"),
-    NATIVE("нативный"),
-    SYSTEM_APP("системное приложение"),
-    APP("приложение"),
+    KERNEL(tr("model.001")),
+    NATIVE(tr("events.026")),
+    SYSTEM_APP(tr("model.002")),
+    APP(tr("model.003")),
 }
 
 /** severity: 0 = info, 1 = notable, 2 = strongly suspicious. */
 enum class Flag(val ru: String, val severity: Int) {
-    HIDDEN_FROM_LIST("скрыт от ps/readdir (найден перебором PID)", 2),
-    FILELESS("бесфайловый запуск (memfd)", 2),
-    EXE_DELETED("исполняемый файл удалён с диска", 2),
-    EXE_IN_WRITABLE("бинарь запущен из записываемой папки (/data/local/tmp, /sdcard, данные приложения)", 2),
-    ROOT_FROM_APP("root-процесс, порождённый приложением", 1),
-    ORPHAN_APP("демонизирован: uid приложения, родитель init", 1),
-    NAME_MISMATCH("имя процесса не совпадает с бинарём (возможна маскировка)", 1),
-    BACKGROUND("работает в фоне, без UI", 0),
+    HIDDEN_FROM_LIST(tr("model.004"), 2),
+    FILELESS(tr("model.005"), 2),
+    EXE_DELETED(tr("model.006"), 2),
+    EXE_IN_WRITABLE(tr("model.007"), 2),
+    ROOT_FROM_APP(tr("model.008"), 1),
+    ORPHAN_APP(tr("model.009"), 1),
+    NAME_MISMATCH(tr("model.010"), 1),
+    BACKGROUND(tr("model.011"), 0),
 }
 
 data class ProcInfo(
@@ -101,10 +103,10 @@ data class NetSnapshot(
 )
 
 fun fmtBytes(b: Long): String = when {
-    b >= 1L shl 30 -> "%.1f ГБ".format(b / (1L shl 30).toDouble())
-    b >= 1L shl 20 -> "%.1f МБ".format(b / (1L shl 20).toDouble())
-    b >= 1L shl 10 -> "%.0f КБ".format(b / 1024.0)
-    else -> "$b Б"
+    b >= 1L shl 30 -> tr("model.012").format(b / (1L shl 30).toDouble())
+    b >= 1L shl 20 -> tr("model.013").format(b / (1L shl 20).toDouble())
+    b >= 1L shl 10 -> tr("model.014").format(b / 1024.0)
+    else -> tr("model.015", b)
 }
 
 object Names {
