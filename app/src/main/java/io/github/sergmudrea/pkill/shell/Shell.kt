@@ -17,9 +17,10 @@ enum class BackendType(val label: String) {
     NONE("нет доступа"),
     ROOT("root"),
     SHIZUKU("Shizuku (adb)"),
+    ADB("встроенный adb"),
 }
 
-enum class BackendPref { AUTO, ROOT, SHIZUKU }
+enum class BackendPref { AUTO, ROOT, SHIZUKU, ADB }
 
 /**
  * A privileged shell. The script is written to the shell's stdin, so no quoting
@@ -118,12 +119,21 @@ object ShellManager {
         val b: ShellBackend? = when (pref) {
             BackendPref.ROOT -> RootBackend.takeIf { it.check() }
             BackendPref.SHIZUKU -> ShizukuBackend.takeIf { it.permitted() }
+            BackendPref.ADB -> AdbBackend.takeIf { it.check() }
             // Root first: only root can freeze (SIGSTOP) and kill other apps' processes directly.
+            // Then Shizuku if it happens to be running, then our own built-in adb client.
             BackendPref.AUTO ->
-                RootBackend.takeIf { it.check() } ?: ShizukuBackend.takeIf { it.permitted() }
+                RootBackend.takeIf { it.check() }
+                    ?: ShizukuBackend.takeIf { it.permitted() }
+                    ?: AdbBackend.takeIf { it.check() }
         }
         _backend.value = b
         b?.type ?: BackendType.NONE
+    }
+
+    /** Use a backend that just became available (e.g. right after adb pairing). */
+    fun adopt(b: ShellBackend) {
+        if (_backend.value == null || _backend.value?.type == b.type) _backend.value = b
     }
 
     suspend fun exec(script: String, timeoutMs: Long = 30_000): ShellResult = withContext(Dispatchers.IO) {

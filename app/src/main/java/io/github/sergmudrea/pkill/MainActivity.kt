@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             stopDnsVpn = ::stopDnsVpn,
             pcapdroid = ::pcapdroid,
             openAppSettings = ::openAppSettings,
+            startAdbPairing = ::startAdbPairing,
         )
     }
 
@@ -117,6 +118,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
         }
+    }
+
+    private fun startAdbPairing() {
+        io.github.sergmudrea.pkill.shell.AdbPairing.start(this)
+        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+            .onFailure { vm.toast("Включи Параметры разработчика: 7 раз нажми «Номер сборки»") }
     }
 
     private fun openAppSettings(pkg: String) {

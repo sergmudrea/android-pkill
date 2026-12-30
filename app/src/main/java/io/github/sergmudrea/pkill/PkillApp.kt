@@ -26,18 +26,27 @@ object Graph {
         val app = ctx.applicationContext
         // Device-protected storage is readable before the first unlock (Direct Boot), so the
         // monitor can start right after LOCKED_BOOT_COMPLETED.
-        val store = if (Build.VERSION.SDK_INT >= 24) app.createDeviceProtectedStorageContext() else app
+        val store = storeContext(app)
         settings = Settings(store)
         rules = RuleStore(File(store.filesDir, "rules.json"))
         events = EventLog(File(store.filesDir, "events.tsv"))
         Notifications.createChannels(app)
+        io.github.sergmudrea.pkill.shell.AdbBackend.init(app)
         ready = true
     }
+
+    private fun storeContext(app: Context): Context =
+        if (Build.VERSION.SDK_INT >= 24) app.createDeviceProtectedStorageContext() else app
+
+    /** App-private files readable before the first unlock (adb key lives here too). */
+    fun storeDir(ctx: Context): java.io.File = storeContext(ctx.applicationContext).filesDir
 }
 
 class PkillApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Modern TLS (1.3 + keying-material export) for adb pairing, also on old system Conscrypt.
+        runCatching { java.security.Security.insertProviderAt(org.conscrypt.Conscrypt.newProvider(), 1) }
         Graph.init(this)
     }
 }

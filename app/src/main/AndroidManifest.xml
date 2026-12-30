@@ -10,6 +10,10 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Built-in adb: granted to itself over adb after pairing; lets it re-enable Wireless debugging at boot. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Only for on-demand reverse DNS of a remote address the user taps. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -54,6 +58,10 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".shell.AdbPairReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".monitor.DecisionReceiver"

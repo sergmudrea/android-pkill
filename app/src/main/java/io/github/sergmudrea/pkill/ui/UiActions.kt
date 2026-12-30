@@ -9,4 +9,6 @@ class UiActions(
     /** Full packet capture without root via PCAPdroid; null = all apps. */
     val pcapdroid: (String?) -> Unit,
     val openAppSettings: (String) -> Unit,
+    /** Built-in adb: start pairing and open Developer options. */
+    val startAdbPairing: () -> Unit,
 )

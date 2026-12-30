@@ -3,3 +3,12 @@
 -keep class moe.shizuku.** { *; }
 -dontwarn rikka.**
 -dontwarn moe.shizuku.**
+
+# Built-in adb client and its TLS provider
+-keep class io.github.muntashirakon.adb.** { *; }
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn io.github.muntashirakon.**
+-dontwarn sun.security.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

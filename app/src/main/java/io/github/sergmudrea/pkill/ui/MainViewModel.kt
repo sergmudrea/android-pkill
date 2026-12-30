@@ -99,6 +99,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearDns() = DnsLog.clear()
 
+    val adbPairState = io.github.sergmudrea.pkill.shell.AdbPairing.state
+    fun adbPaired() = io.github.sergmudrea.pkill.shell.AdbBackend.isPaired
+
+    fun connectAdb() = viewModelScope.launch {
+        toast("Подключаюсь к встроенному adb…")
+        val ok = withContext(Dispatchers.IO) { io.github.sergmudrea.pkill.shell.AdbBackend.connect() }
+        if (ok) {
+            io.github.sergmudrea.pkill.shell.ShellManager.adopt(io.github.sergmudrea.pkill.shell.AdbBackend)
+            toast("Встроенный adb подключён")
+            scan(false)
+        } else {
+            toast("Не подключилось: включи «Отладку по Wi-Fi» (нужен Wi-Fi) или сделай сопряжение")
+        }
+    }
+
     private val uidNames = HashMap<Int, String>()
 
     /** Package (or shared-uid) name for a uid, cached. */

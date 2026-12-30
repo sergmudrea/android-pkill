@@ -211,9 +211,10 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 RadioButton(selected = s.backendPref == b, onClick = { vm.updateSettings { it.copy(backendPref = b) } })
                 Text(
                     when (b) {
-                        BackendPref.AUTO -> "Авто (сначала root, потом Shizuku)"
+                        BackendPref.AUTO -> "Авто: root → Shizuku → встроенный adb"
                         BackendPref.ROOT -> "Только root (Magisk / KernelSU / APatch)"
                         BackendPref.SHIZUKU -> "Только Shizuku (без root, через adb)"
+                        BackendPref.ADB -> "Только встроенный adb (без root и без Shizuku)"
                     },
                 )
             }
@@ -224,6 +225,29 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 Text(if (ShizukuBackend.binderAlive()) "Разрешить Shizuku" else "Shizuku не запущен")
             }
         }
+
+        Spacer(Modifier.size(16.dp))
+        Text("Встроенный adb (вместо Shizuku)", style = MaterialTheme.typography.titleMedium)
+        val pairState by vm.adbPairState.collectAsStateWithLifecycle()
+        Text(
+            when {
+                backend?.type == io.github.sergmudrea.pkill.shell.BackendType.ADB -> "✓ Подключено. После перезагрузки включится и подключится само (нужен Wi-Fi)."
+                vm.adbPaired() -> "Сопряжено. Нажми «Подключиться», если доступ не появился сам."
+                else -> "Один раз сопрягаешься — дальше программа сама включает «Отладку по Wi-Fi» и подключается при каждом старте телефона. Shizuku не нужен."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (pairState.isNotBlank()) Text(pairState, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = actions.startAdbPairing) { Text("Сопряжение") }
+            OutlinedButton(onClick = { vm.connectAdb() }) { Text("Подключиться") }
+        }
+        Text(
+            "1) Нажми «Сопряжение» — откроются Параметры разработчика (если их нет: Сведения о телефоне → " +
+                "Сведения о ПО → 7 раз «Номер сборки»). 2) Включи «Отладка по Wi-Fi» → «Сопряжение по коду». " +
+                "3) Опусти шторку и введи 6 цифр в уведомление android-pkill. Готово.",
+            style = MaterialTheme.typography.bodySmall,
+        )
 
         Spacer(Modifier.size(16.dp))
         Text("Без root", style = MaterialTheme.typography.titleMedium)
