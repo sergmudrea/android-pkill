@@ -93,6 +93,7 @@ object EventParser {
         "net" -> io.github.sergmudrea.pkill.rules.LogCat.NET
         "dns" -> io.github.sergmudrea.pkill.rules.LogCat.DNS
         "sec_proc_start", "sec_adb", "sec_media" -> io.github.sergmudrea.pkill.rules.LogCat.SECURITY
+        "bt" -> io.github.sergmudrea.pkill.rules.LogCat.AUDIO
         else -> io.github.sergmudrea.pkill.rules.LogCat.UI
     }
 
@@ -121,6 +122,7 @@ object EventParser {
         "sec_proc_start" -> "запуск процесса (журнал Android)"
         "sec_adb" -> "команда adb"
         "sec_media" -> "носитель"
+        "bt" -> "Bluetooth/звук"
         "native" -> "нативный"
         else -> type
     }

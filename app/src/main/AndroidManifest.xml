@@ -16,6 +16,10 @@
         tools:ignore="ProtectedPermissions" />
     <!-- "Clean memory" without adb on Android ≤ 13: close other apps' background processes. -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- Journal of headphone / Bluetooth audio events (connect, drop, stream stop). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Lets the user exempt the monitor from battery optimisation in one tap (Settings → Maintenance). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Only for on-demand reverse DNS of a remote address the user taps. -->

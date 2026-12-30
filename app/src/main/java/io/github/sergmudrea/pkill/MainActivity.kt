@@ -31,6 +31,18 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val btPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) {
+            // re-register the receiver so it starts getting Bluetooth broadcasts
+            io.github.sergmudrea.pkill.monitor.AudioWatch.stop()
+            io.github.sergmudrea.pkill.monitor.AudioWatch.start(this)
+            vm.toast("Bluetooth и звук теперь пишутся в журнал (когда монитор включён)")
+        } else {
+            vm.toast("Без разрешения журнал не увидит события наушников")
+        }
+        vm.refreshChecks()
+    }
+
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) launchDnsVpn() else vm.toast("VPN не разрешён — DNS-журнал не запущен")
     }
@@ -116,6 +128,9 @@ class MainActivity : ComponentActivity() {
             exportJournal = { saveJournal.launch("android-pkill-journal.txt") },
             copyText = ::copyText,
             openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+            requestBluetooth = {
+                if (Build.VERSION.SDK_INT >= 31) btPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            },
             shareText = { subject, text ->
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, subject)

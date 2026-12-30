@@ -24,4 +24,5 @@ class UiActions(
     val openUrl: (String) -> Unit,
     /** Android share sheet (Telegram, mail, …) with plain text. */
     val shareText: (String, String) -> Unit,
+    val requestBluetooth: () -> Unit,
 )

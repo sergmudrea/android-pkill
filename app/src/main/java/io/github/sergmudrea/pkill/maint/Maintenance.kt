@@ -65,6 +65,21 @@ object Maintenance {
                 if (!s.monitorEnabled) "monitor" else null,
             ),
             Check(
+                "Разрешение Bluetooth",
+                io.github.sergmudrea.pkill.monitor.AudioWatch.hasBtPermission(ctx),
+                "чтобы журнал видел наушники и обрывы звука",
+                if (!io.github.sergmudrea.pkill.monitor.AudioWatch.hasBtPermission(ctx)) "bluetooth" else null,
+                optional = true,
+            ),
+            io.github.sergmudrea.pkill.monitor.AudioWatch.wifiBand(ctx).let { band ->
+                Check(
+                    "Wi-Fi и Bluetooth",
+                    !band.contains("2,4"),
+                    if (band.contains("2,4")) "$band. Если звук в наушниках рвётся — подключись к сети 5 ГГц" else band,
+                    optional = true,
+                )
+            },
+            Check(
                 "DNS-журнал",
                 DnsVpnService.running.value,
                 if (DnsVpnService.running.value) "работает" else "выключен (по желанию)",

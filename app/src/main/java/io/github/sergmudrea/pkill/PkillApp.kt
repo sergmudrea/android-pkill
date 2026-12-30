@@ -49,6 +49,11 @@ object Graph {
             app.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage?.let { s += it }
         }
         runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(app)?.let { s += it } }
+        // Text-to-speech engines (Google, Samsung, …): reading books aloud stops if they are closed.
+        runCatching {
+            app.packageManager.queryIntentServices(android.content.Intent("android.intent.action.TTS_SERVICE"), 0)
+                .forEach { s += it.serviceInfo.packageName }
+        }
         return s
     }
 

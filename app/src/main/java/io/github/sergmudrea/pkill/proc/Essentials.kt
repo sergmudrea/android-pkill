@@ -24,6 +24,7 @@ object Essentials {
         "com.samsung.android.server.wifi.mobilewips", "com.samsung.klmsagent", "com.osp.app.signin",
         "com.samsung.android.mcfds", "com.android.vpndialogs", "com.android.proxyhandler",
         "app.revanced.android.gms", "com.mgoogle.android.gms", "org.microg.gms.droidguard",
+        "com.google.android.tts", "com.samsung.SMT", "com.svox.pico",
         // our own helpers
         "moe.shizuku.privileged.api", "com.topjohnwu.magisk", "me.weishu.kernelsu", "me.bmax.apatch",
     )

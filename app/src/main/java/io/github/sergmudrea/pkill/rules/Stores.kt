@@ -149,6 +149,7 @@ enum class LogCat(val ru: String) {
     NET("новые сетевые соединения"),
     DNS("DNS-запросы"),
     SECURITY("системный журнал безопасности (владелец устройства)"),
+    AUDIO("Bluetooth и звук: наушники, обрывы звука, кодек, Wi-Fi 2,4 ГГц"),
 }
 
 data class SettingsState(

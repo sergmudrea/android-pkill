@@ -57,6 +57,7 @@ class MonitorService : Service() {
         } else {
             startForeground(Notifications.ID_MONITOR, n)
         }
+        AudioWatch.start(this)
         if (jobs.none { it.isActive }) {
             protectedPkgs = runCatching { Protected.compute(this) }.getOrDefault(emptySet())
             jobs = listOf(
@@ -69,6 +70,7 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
+        AudioWatch.stop()
         runCatching { logcat?.destroy() }
         scope.cancel()
         super.onDestroy()

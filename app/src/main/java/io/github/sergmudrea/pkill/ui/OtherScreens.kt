@@ -60,6 +60,7 @@ private enum class EvFilter(val ru: String, val tags: Set<String>?) {
         "u_open", "u_screen_on", "u_screen_off", "u_lock", "u_unlock", "u_boot", "u_shutdown",
     )),
     NET("сеть/DNS", setOf("net", "dns")),
+    AUDIO("Bluetooth/звук", setOf("bt")),
     DECISIONS("решения", emptySet()),
 }
 
