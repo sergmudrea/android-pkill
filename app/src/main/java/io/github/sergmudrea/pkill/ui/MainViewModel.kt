@@ -384,6 +384,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Which part of the Apps tab is open (Home's buttons jump straight to one). */
+    val appsSub = MutableStateFlow(0)
+
+    // ---------------------------------------------------------------- freeze / no internet / expert
+    fun freeze(pkg: String, on: Boolean) = viewModelScope.launch {
+        if (ShellManager.backend.value == null && !io.github.sergmudrea.pkill.admin.DeviceOwner.isOwner(getApplication())) {
+            toast(tr("vm.039"))
+            return@launch
+        }
+        if (on && io.github.sergmudrea.pkill.proc.Essentials.isEssential(pkg)) toast(tr("apps.essential_warn"))
+        report(if (on) tr("freeze.one", labelOf(pkg)) else tr("unfreeze.one", labelOf(pkg)), Enforcer.freeze(getApplication(), pkg, on))
+        loadInstalled(force = true)
+    }
+
+    fun toggleFreezeList(pkg: String) = Graph.settings.update {
+        it.copy(freezeList = if (pkg in it.freezeList) it.freezeList - pkg else it.freezeList + pkg)
+    }
+
+    /** Freeze (or unfreeze) every app on the freeze list at once. */
+    fun freezeAll(on: Boolean) = viewModelScope.launch {
+        val list = Graph.settings.state.value.freezeList
+        if (list.isEmpty()) { toast(tr("freeze.tile_empty")); return@launch }
+        if (ShellManager.backend.value == null && !io.github.sergmudrea.pkill.admin.DeviceOwner.isOwner(getApplication())) {
+            toast(tr("vm.039")); return@launch
+        }
+        var ok = 0
+        for (p in list) if (Enforcer.freeze(getApplication(), p, on).ok) ok++
+        toast(tr(if (on) "freeze.done" else "freeze.undone", ok, list.size))
+        loadInstalled(force = true)
+    }
+
+    fun setNetBlocked(pkg: String, blocked: Boolean, apply: () -> Unit) {
+        Graph.settings.update { it.copy(netBlocked = if (blocked) it.netBlocked + pkg else it.netBlocked - pkg) }
+        io.github.sergmudrea.pkill.ActionLog.add("FW", (if (blocked) "block " else "allow ") + pkg)
+        toast(if (blocked) tr("fw.blocked", labelOf(pkg)) else tr("fw.allowed", labelOf(pkg)))
+        apply()
+    }
+
+    fun setExpert(on: Boolean) = Graph.settings.update { it.copy(expertMode = on) }
+
+    fun setXposed(block: Boolean? = null, open: Boolean? = null) {
+        Graph.settings.update { s -> s.copy(xposedBlock = block ?: s.xposedBlock, xposedBlockOpen = open ?: s.xposedBlockOpen) }
+        io.github.sergmudrea.pkill.xposed.XposedStatus.sync(getApplication())
+    }
+
+    /** Batch actions on several apps at once (App Manager style). */
+    fun batch(pkgs: Collection<String>, action: String, apply: () -> Unit = {}) = viewModelScope.launch {
+        if (pkgs.isEmpty()) return@launch
+        when (action) {
+            "close" -> { for (p in pkgs) Enforcer.forceStop(p); toast(tr("batch.closed", pkgs.size)) }
+            "freeze", "unfreeze" -> {
+                var ok = 0
+                for (p in pkgs) if (Enforcer.freeze(getApplication(), p, action == "freeze").ok) ok++
+                toast(tr(if (action == "freeze") "freeze.done" else "freeze.undone", ok, pkgs.size))
+            }
+            "block_auto", "allow_auto" -> {
+                for (p in pkgs) Enforcer.harden(p, action == "block_auto")
+                toast(tr("batch.done", pkgs.size))
+            }
+            "no_net", "net" -> {
+                Graph.settings.update { s -> s.copy(netBlocked = if (action == "no_net") s.netBlocked + pkgs else s.netBlocked - pkgs.toSet()) }
+                apply()
+                toast(tr("batch.done", pkgs.size))
+            }
+            "freeze_list" -> { Graph.settings.update { it.copy(freezeList = it.freezeList + pkgs) }; toast(tr("batch.done", pkgs.size)) }
+        }
+        loadInstalled(force = true)
+    }
+
     fun forgetRespawner(pkg: String) = Graph.settings.update { it.copy(respawners = it.respawners - pkg) }
 
     fun clean(pkgs: List<String>) = viewModelScope.launch {
@@ -565,6 +634,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncDeny() = viewModelScope.launch {
         if (ShellManager.type != BackendType.ROOT) return@launch
         Enforcer.syncBootDenyList(Graph.rules.rules.value.values.filter { it.policy == Policy.DENY }.map { it.key })
+        io.github.sergmudrea.pkill.xposed.XposedStatus.sync(getApplication())
     }
 
     fun toast(msg: String) {

@@ -29,6 +29,8 @@ data class AppEntry(
     val installer: String?,
     val firstInstall: Long,
     val lastUpdate: Long,
+    /** Frozen (suspended): cannot run until unfrozen. */
+    val suspended: Boolean = false,
 )
 
 /** What can wake an app without the user opening it. */
@@ -96,6 +98,7 @@ object Apps {
                 installer = installer,
                 firstInstall = pi.firstInstallTime,
                 lastUpdate = pi.lastUpdateTime,
+                suspended = ai.flags and ApplicationInfo.FLAG_SUSPENDED != 0,
             )
         }.sortedWith(compareBy<AppEntry> { it.system }.thenBy { it.label.lowercase() })
     }

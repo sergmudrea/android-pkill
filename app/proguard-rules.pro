@@ -12,3 +12,7 @@
 -dontwarn sun.security.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Xposed module entry (named in assets/xposed_init) and the status method the module hooks.
+-keep class io.github.sergmudrea.pkill.xposed.** { *; }
+-dontwarn de.robv.android.xposed.**

@@ -95,6 +95,7 @@ object EventParser {
         "dns" -> io.github.sergmudrea.pkill.rules.LogCat.DNS
         "sec_proc_start", "sec_adb", "sec_media" -> io.github.sergmudrea.pkill.rules.LogCat.SECURITY
         "bt" -> io.github.sergmudrea.pkill.rules.LogCat.AUDIO
+        "xposed" -> io.github.sergmudrea.pkill.rules.LogCat.STARTS
         else -> io.github.sergmudrea.pkill.rules.LogCat.UI
     }
 
@@ -124,6 +125,7 @@ object EventParser {
         "sec_adb" -> tr("events.023")
         "sec_media" -> tr("events.024")
         "bt" -> tr("events.025")
+        "xposed" -> tr("xp.tag")
         "native" -> tr("events.026")
         else -> type
     }

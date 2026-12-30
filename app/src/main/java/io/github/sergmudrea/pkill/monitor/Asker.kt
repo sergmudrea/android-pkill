@@ -117,5 +117,12 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             runCatching { ctx.startService(Intent(ctx, io.github.sergmudrea.pkill.net.DnsVpnService::class.java)) }
         }
+        // Blocked internet stays blocked after a reboot.
+        if (intent.action != "android.intent.action.LOCKED_BOOT_COMPLETED" &&
+            !Graph.settings.state.value.dnsVpn && Graph.settings.state.value.netBlocked.isNotEmpty() &&
+            android.net.VpnService.prepare(ctx) == null
+        ) {
+            io.github.sergmudrea.pkill.net.FirewallVpnService.apply(ctx)
+        }
     }
 }

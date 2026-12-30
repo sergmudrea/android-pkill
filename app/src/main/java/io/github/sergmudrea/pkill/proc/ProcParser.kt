@@ -26,6 +26,31 @@ object ProcParser {
      * `ps -A -o PID,PPID,UID,S,RSS,COMM` (or the /proc fallback with the same columns).
      * COMM is last because it may contain spaces. A 5-column form without RSS is accepted too.
      */
+    /** "pid ticks" lines from scan.sh @@CPU. */
+    fun parseCpu(lines: List<String>): Map<Int, Long> = lines.mapNotNull { l ->
+        val p = l.trim().split(' ')
+        val pid = p.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+        val t = p.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+        pid to t
+    }.toMap()
+
+    /** First number of /proc/uptime, seconds. */
+    fun parseUptime(lines: List<String>): Double? = lines.firstOrNull()?.trim()?.substringBefore(' ')?.toDoubleOrNull()
+
+    /**
+     * CPU % per pid between two samples: ticks are 1/100 s; the result is the share of all cores,
+     * like Windows Task Manager shows it.
+     */
+    fun cpuPercent(prev: Map<Int, Long>, now: Map<Int, Long>, dtSec: Double, cores: Int): Map<Int, Float> {
+        if (dtSec <= 0.0 || cores <= 0) return emptyMap()
+        val cap = dtSec * 100.0 * cores
+        return now.mapNotNull { (pid, t) ->
+            val p = prev[pid] ?: return@mapNotNull null
+            val d = t - p
+            if (d < 0) null else pid to (d * 100.0 / cap).toFloat().coerceIn(0f, 100f)
+        }.toMap()
+    }
+
     fun parsePs(lines: List<String>): List<PsRow> = lines.mapNotNull { l ->
         val t = l.trim().split(WS, limit = 6)
         if (t.size < 5) return@mapNotNull null

@@ -69,6 +69,45 @@
             </intent-filter>
         </service>
 
+        <!-- "No internet" for chosen apps: a local VPN that only blocked apps go into. -->
+        <service
+            android:name=".net.FirewallVpnService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
+        <!-- Quick Settings tile: freeze / unfreeze the apps on the freeze list. -->
+        <service
+            android:name=".apps.FreezeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat"
+            android:label="@string/tile_freeze"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Optional LSPosed module: starts it blocked inside system_server are reported here.
+             Only senders holding a signature-level permission (the system) can deliver it. -->
+        <receiver
+            android:name=".xposed.XposedBlockedReceiver"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL">
+            <intent-filter>
+                <action android:name="io.github.sergmudrea.pkill.XPOSED_BLOCKED" />
+            </intent-filter>
+        </receiver>
+
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="@string/xposed_desc" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedsharedprefs" android:value="true" />
+        <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
+
         <!-- Optional "device owner" mode: system security + network journals, app suspension. -->
         <receiver
             android:name=".admin.PkillAdmin"

@@ -2,7 +2,9 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,17 +58,18 @@ private enum class AppSort(val key: String) { NAME("procs.008"), UPDATED("apps.s
 /** "Apps" tab: every installed app, what starts by itself, and the rules. */
 @Composable
 fun AppsScreen(vm: MainViewModel, actions: UiActions) {
-    var sub by rememberSaveable { mutableIntStateOf(0) }
+    val sub by vm.appsSub.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadInstalled() }
     Column(Modifier.fillMaxSize()) {
-        SecondaryTabRow(selectedTabIndex = sub) {
-            listOf(tr("apps.tab_installed"), tr("apps.tab_autostart"), tr("app.004")).forEachIndexed { i, t ->
-                Tab(selected = sub == i, onClick = { sub = i }, text = { Text(t, maxLines = 1) })
+        SecondaryTabRow(selectedTabIndex = sub.coerceIn(0, 3)) {
+            listOf(tr("apps.tab_installed"), tr("apps.tab_autostart"), tr("freeze.tab"), tr("app.004")).forEachIndexed { i, t ->
+                Tab(selected = sub == i, onClick = { vm.appsSub.value = i }, text = { Text(t, maxLines = 1) })
             }
         }
         when (sub) {
             0 -> InstalledList(vm, actions)
             1 -> AutostartList(vm, actions)
+            2 -> FrozenList(vm, actions)
             else -> Column {
                 TabHint(vm, "rules", tr("app.017"))
                 RulesScreen(vm)
@@ -84,6 +87,8 @@ private fun InstalledList(vm: MainViewModel, actions: UiActions) {
     var filter by rememberSaveable { mutableStateOf(AppFilter.USER) }
     var sort by rememberSaveable { mutableStateOf(AppSort.NAME) }
     var open by remember { mutableStateOf<AppEntry?>(null) }
+    // Long press starts picking several apps; a bar with batch actions appears at the bottom.
+    val picked = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val running = remember(ui.procs) { ui.procs.mapNotNull { it.pkg }.groupingBy { it }.eachCount() }
 
     fun AppEntry.matches(f: AppFilter) = when (f) {
@@ -126,10 +131,15 @@ private fun InstalledList(vm: MainViewModel, actions: UiActions) {
             TextButton(onClick = { vm.loadInstalled(force = true) }, enabled = !ui.installedBusy) { Text(tr("guide.011")) }
         }
         if (ui.installedBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (picked.isNotEmpty()) BatchBar(vm, actions, picked)
         LazyColumn(Modifier.fillMaxSize()) {
             items(list, key = { it.pkg }) { a ->
-                AppRow(a, running[a.pkg] ?: 0, ui.autostart[a.pkg], ui.bgBlocked[a.pkg] == true,
-                    rules[a.pkg]?.policy?.ru, a.pkg in s.respawners) { open = a }
+                AppRow(
+                    a, running[a.pkg] ?: 0, ui.autostart[a.pkg], ui.bgBlocked[a.pkg] == true,
+                    rules[a.pkg]?.policy?.ru, a.pkg in s.respawners, a.pkg in s.netBlocked,
+                    selected = a.pkg in picked,
+                    onLongClick = { if (a.pkg in picked) picked.remove(a.pkg) else picked.add(a.pkg) },
+                ) { if (picked.isNotEmpty()) { if (a.pkg in picked) picked.remove(a.pkg) else picked.add(a.pkg) } else open = a }
                 HorizontalDivider()
             }
         }
@@ -137,30 +147,111 @@ private fun InstalledList(vm: MainViewModel, actions: UiActions) {
     open?.let { a -> AppSheet(vm, actions, a) { open = null } }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AppRow(
-    a: AppEntry, procs: Int, auto: Autostart?, blocked: Boolean, rule: String?, returns: Boolean, onClick: () -> Unit,
+    a: AppEntry, procs: Int, auto: Autostart?, blocked: Boolean, rule: String?, returns: Boolean, noNet: Boolean,
+    selected: Boolean = false, onLongClick: () -> Unit = {}, onClick: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .let { if (selected) it.background(MaterialTheme.colorScheme.secondaryContainer) else it }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected) androidx.compose.material3.Checkbox(checked = true, onCheckedChange = { onClick() })
+        else AppIcon(a.pkg, a.label, 40.dp, grey = a.suspended || !a.enabled)
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    a.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (!a.enabled || a.suspended) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                rule?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            }
+            val tags = buildList {
+                if (procs > 0) add("● " + tr("apps.running", procs))
+                if (a.suspended) add("❄ " + tr("freeze.frozen"))
+                if (!a.enabled) add(tr("apps.disabled"))
+                if (noNet) add("🚫 " + tr("fw.short"))
+                if (auto != null) add(if (blocked) tr("apps.auto_blocked") else tr("apps.auto_n", auto.triggers.size))
+                if (returns) add(tr("respawn.badge"))
+            }
             Text(
-                (if (procs > 0) "● " else "") + a.label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (!a.enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                if (tags.isEmpty()) a.pkg else tags.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (tags.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
             )
-            rule?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
         }
-        Text(a.pkg, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val tags = buildList {
-            if (procs > 0) add(tr("apps.running", procs))
-            if (!a.enabled) add(tr("apps.disabled"))
-            if (auto != null) add(if (blocked) tr("apps.auto_blocked") else tr("apps.auto_n", auto.triggers.size))
-            if (returns) add(tr("respawn.badge"))
-            if (a.system) add(tr("model.002"))
-        }
-        if (tags.isNotEmpty()) Text(tags.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
     }
+}
+
+/** Actions for every picked app at once (App Manager's batch operations, in plain words). */
+@Composable
+private fun BatchBar(vm: MainViewModel, actions: UiActions, picked: MutableList<String>) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("batch.picked", picked.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { picked.clear() }) { Text(tr("screens.028")) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val list = picked.toList()
+                fun go(a: String) { vm.batch(list, a, actions.applyFirewall); picked.clear() }
+                OutlinedButton(onClick = { go("close") }) { Text(tr("procs.052")) }
+                OutlinedButton(onClick = { go("freeze") }) { Text(tr("freeze.do")) }
+                OutlinedButton(onClick = { go("unfreeze") }) { Text(tr("unfreeze.do")) }
+                OutlinedButton(onClick = { go("block_auto") }) { Text(tr("apps.block")) }
+                OutlinedButton(onClick = { go("no_net") }) { Text(tr("fw.block")) }
+                OutlinedButton(onClick = { go("net") }) { Text(tr("fw.allow")) }
+                OutlinedButton(onClick = { go("freeze_list") }) { Text(tr("freeze.add_list")) }
+            }
+        }
+    }
+}
+
+/** "Frozen": apps that cannot run until unfrozen, plus the freeze list for the tile and the Home button. */
+@Composable
+private fun FrozenList(vm: MainViewModel, actions: UiActions) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf<AppEntry?>(null) }
+    val byPkg = remember(ui.installed) { ui.installed.associateBy { it.pkg } }
+    val frozen = ui.installed.filter { it.suspended }
+    val onList = s.freezeList.mapNotNull { byPkg[it] }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TabHint(vm, "freeze", tr("freeze.hint"))
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(onClick = { vm.freezeAll(true) }, enabled = onList.isNotEmpty()) { Text(tr("freeze.all")) }
+            OutlinedButton(onClick = { vm.freezeAll(false) }, enabled = onList.isNotEmpty()) { Text(tr("unfreeze.all")) }
+        }
+        Text(tr("freeze.now", frozen.size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))
+        if (frozen.isEmpty()) Text(tr("freeze.none"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
+        frozen.forEach { a ->
+            Row(Modifier.fillMaxWidth().clickable { open = a }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(a.pkg, a.label, 36.dp, grey = true)
+                Spacer(Modifier.size(10.dp))
+                Text(a.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { vm.freeze(a.pkg, false) }) { Text(tr("unfreeze.do")) }
+            }
+        }
+        Text(tr("freeze.list", onList.size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))
+        Text(tr("freeze.list_hint"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
+        onList.forEach { a ->
+            Row(Modifier.fillMaxWidth().clickable { open = a }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(a.pkg, a.label, 36.dp, grey = a.suspended)
+                Spacer(Modifier.size(10.dp))
+                Text(a.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { vm.toggleFreezeList(a.pkg) }) { Text(tr("settings.079")) }
+            }
+        }
+        Spacer(Modifier.size(16.dp))
+    }
+    open?.let { a -> AppSheet(vm, actions, a) { open = null } }
 }
 
 private enum class AutoFilter(val key: String) { USER("apps.f_user"), SYSTEM("apps.f_system"), ALL("procs.005") }
@@ -212,6 +303,8 @@ internal fun AutostartList(vm: MainViewModel, actions: UiActions) {
                     Modifier.fillMaxWidth().clickable { a?.let { open = it } }.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    AppIcon(auto.pkg, a?.label ?: auto.pkg, 36.dp, grey = blocked)
+                    Spacer(Modifier.size(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             (if (auto.pkg in running) "● " else "") + (a?.label ?: auto.pkg),
@@ -247,8 +340,19 @@ private fun AppSheet(vm: MainViewModel, actions: UiActions, a: AppEntry, onDismi
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-            Text(a.label, style = MaterialTheme.typography.titleLarge)
-            Text(a.pkg, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(a.pkg, a.label, 56.dp, grey = a.suspended)
+                Spacer(Modifier.size(12.dp))
+                Column {
+                    Text(a.label, style = MaterialTheme.typography.titleLarge)
+                    Text(a.pkg, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+            // The three things people want most, as big switches.
+            ToggleRow(tr("freeze.do"), tr("freeze.do_hint"), a.suspended) { vm.freeze(a.pkg, it) }
+            ToggleRow(tr("fw.block"), tr("fw.block_hint"), a.pkg in s.netBlocked) { vm.setNetBlocked(a.pkg, it, actions.applyFirewall) }
+            ToggleRow(tr("freeze.add_list"), tr("freeze.add_list_hint"), a.pkg in s.freezeList) { vm.toggleFreezeList(a.pkg) }
             Spacer(Modifier.size(8.dp))
             KV(tr("apps.version"), listOfNotNull(a.versionName, "target SDK ${a.targetSdk}").joinToString(" · "))
             KV(tr("apps.source"), when {
@@ -308,5 +412,16 @@ private fun AppSheet(vm: MainViewModel, actions: UiActions, a: AppEntry, onDismi
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ToggleRow(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

@@ -20,3 +20,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-pkill"
 include(":app")
+include(":xposed-stubs")

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="admin_desc">Системные журналы запусков и сети, приостановка приложений</string>
+    <string name="xposed_desc">Запрещает запрещённым приложениям запускаться в фоне ещё до создания процесса</string>
+    <string name="tile_freeze">Заморозить</string>
 </resources>

@@ -37,6 +37,8 @@ data class ProcInfo(
     val rssKb: Long = 0,
     /** Open network sockets (per PID with root deep scan, otherwise per UID for apps). */
     val conns: Int = 0,
+    /** CPU load since the previous refresh, % of the whole CPU (all cores). -1 = not known yet. */
+    val cpuPct: Float = -1f,
 ) {
     val isApp: Boolean get() = kind == ProcKind.APP || kind == ProcKind.SYSTEM_APP
 

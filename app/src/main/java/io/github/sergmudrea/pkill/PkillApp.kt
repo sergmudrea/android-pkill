@@ -41,6 +41,8 @@ object Graph {
         io.github.sergmudrea.pkill.monitor.Enforcer.init(app)
         io.github.sergmudrea.pkill.proc.Essentials.deviceExtras = deviceEssentials(app)
         ready = true
+        // Hand the deny list to the LSPosed module (does nothing when it is not active).
+        runCatching { io.github.sergmudrea.pkill.xposed.XposedStatus.sync(app) }
     }
 
     /** Home screen, keyboard, default dialer and SMS app of this particular phone. */

@@ -56,9 +56,11 @@ import io.github.sergmudrea.pkill.tr
 @Composable
 fun TaskManagerScreen(vm: MainViewModel, actions: UiActions) {
     var sub by rememberSaveable { mutableIntStateOf(0) }
-    val titles = listOf(
-        tr("app.001"), tr("tm.perf"), tr("tm.history"), tr("tm.startup"), tr("tm.users"), tr("tm.details"), tr("tm.services"),
-    )
+    val expert = vm.settings.collectAsStateWithLifecycle().value.expertMode
+    // Users, Details and Services are for experts; simple mode keeps the four everyday tabs.
+    val titles = listOf(tr("app.001"), tr("tm.perf"), tr("tm.history"), tr("tm.startup")) +
+        if (expert) listOf(tr("tm.users"), tr("tm.details"), tr("tm.services")) else emptyList()
+    if (sub >= titles.size) sub = 0
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = sub, edgePadding = 8.dp) {
             titles.forEachIndexed { i, t -> Tab(selected = sub == i, onClick = { sub = i }, text = { Text(t, maxLines = 1) }) }

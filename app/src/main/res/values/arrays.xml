@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LSPosed scope: System Framework (system_server) and android-pkill itself (status check). -->
+    <string-array name="xposed_scope">
+        <item>android</item>
+        <item>io.github.sergmudrea.pkill</item>
+    </string-array>
+</resources>

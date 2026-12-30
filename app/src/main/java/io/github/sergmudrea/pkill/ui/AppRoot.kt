@@ -16,7 +16,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
@@ -45,6 +47,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -87,10 +90,10 @@ fun PkillTheme(content: @Composable () -> Unit) {
 private data class Tab(val title: String, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab(tr("app.001"), Icons.AutoMirrored.Filled.List),
-    Tab(tr("apps.tab"), Icons.Default.Lock),
+    Tab(tr("home.tab"), Icons.Default.Home),
+    Tab(tr("apps.tab"), Icons.Default.Menu),
+    Tab(tr("home.tasks"), Icons.AutoMirrored.Filled.List),
     Tab(tr("app.002"), Icons.Default.Share),
-    Tab(tr("app.003"), Icons.Default.Notifications),
     Tab(tr("app.005"), Icons.Default.Settings),
 )
 
@@ -101,7 +104,11 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
         Onboarding(vm, actions)
         return
     }
-    var tab by rememberSaveable { mutableIntStateOf(settings.startTab) }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, 4)) }
+    // The journal opens over any tab (bell icon, Home cards); Back closes it.
+    var journal by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = journal) { journal = false }
+    androidx.activity.compose.BackHandler(enabled = !journal && tab != 0) { tab = 0 }
     val backend by vm.backend.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -124,6 +131,9 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { journal = !journal }) {
+                        Icon(Icons.Default.Notifications, tr("app.003"), tint = if (journal) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
                     IconButton(onClick = { vm.showStatus(true) }) {
                         Icon(
                             if (problems > 0) Icons.Default.Warning else Icons.Default.CheckCircle,
@@ -132,9 +142,6 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
                         )
                     }
                     IconButton(onClick = { vm.showHelp(true) }) { Icon(Icons.Default.Info, tr("app.011")) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(checked = settings.monitorEnabled, onCheckedChange = { vm.setMonitor(it) })
-                    }
                 },
             )
         },
@@ -142,8 +149,8 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
             NavigationBar {
                 TABS.forEachIndexed { i, t ->
                     NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { tab = i },
+                        selected = tab == i && !journal,
+                        onClick = { tab = i; journal = false },
                         icon = { Icon(t.icon, null) },
                         label = {
                             Text(
@@ -178,16 +185,21 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
             )
         }
         Box(Modifier.padding(pad)) {
-            when (tab) {
-                0 -> TaskManagerScreen(vm, actions)
+            if (journal) Column {
+                TabHint(vm, "log", tr("app.016"))
+                EventsScreen(vm)
+            } else when (tab) {
+                0 -> HomeScreen(
+                    vm, actions,
+                    openTab = { tab = it },
+                    openApps = { vm.appsSub.value = it; tab = 1 },
+                    openJournal = { journal = true },
+                )
                 1 -> AppsScreen(vm, actions)
-                2 -> Column {
+                2 -> TaskManagerScreen(vm, actions)
+                3 -> Column {
                     TabHint(vm, "net", tr("app.015"))
                     NetworkScreen(vm, actions)
-                }
-                3 -> Column {
-                    TabHint(vm, "log", tr("app.016"))
-                    EventsScreen(vm)
                 }
                 else -> SettingsScreen(vm, actions)
             }

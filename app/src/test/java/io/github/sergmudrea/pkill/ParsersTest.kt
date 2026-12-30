@@ -468,4 +468,16 @@ class ParsersTest {
         assertEquals("u0_a123", io.github.sergmudrea.pkill.ui.userName(10123))
         assertEquals("system", io.github.sergmudrea.pkill.ui.userName(1000))
     }
+
+    @Test
+    fun cpuPerProcess() {
+        val prev = ProcParser.parseCpu(listOf("100 500", "200 1000", "bad line"))
+        val now = ProcParser.parseCpu(listOf("100 700", "200 1000", "300 50"))
+        // 2 s, 4 cores: 200 ticks = 2 s of one core = 25 % of the whole CPU
+        val pct = ProcParser.cpuPercent(prev, now, 2.0, 4)
+        assertEquals(25f, pct[100]!!, 0.01f)
+        assertEquals(0f, pct[200]!!, 0.01f)
+        assertNull(pct[300])
+        assertEquals(1234.5, ProcParser.parseUptime(listOf("1234.5 999.0"))!!, 0.001)
+    }
 }

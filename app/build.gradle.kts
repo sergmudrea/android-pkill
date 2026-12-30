@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.sergmudrea.pkill"
         minSdk = 23
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.2.0"
+        versionCode = 19
+        versionName = "2.0.0"
         // Conscrypt (TLS for adb pairing) ships native code: keep only real phone ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -77,6 +77,8 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
 
+    // Xposed API for the optional LSPosed module: compile only, LSPosed provides it at runtime.
+    compileOnly(project(":xposed-stubs"))
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (the Android one is a stub there).
     testImplementation("org.json:json:20240303")

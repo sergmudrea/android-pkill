@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="admin_desc">System logs of process starts and network, app suspension</string>
+    <string name="xposed_desc">Blocks denied apps from starting in the background before the process is created</string>
+    <string name="tile_freeze">Freeze apps</string>
 </resources>

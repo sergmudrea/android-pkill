@@ -55,6 +55,7 @@ fun NetworkScreen(vm: MainViewModel, actions: UiActions) {
     val backend by vm.backend.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(if (backend == null) NetMode.DNS else NetMode.CONNS) }
     Column(Modifier.fillMaxSize()) {
+        FirewallCard(vm, actions)
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -166,6 +167,41 @@ private fun ConnectionsPanel(vm: MainViewModel) {
                     },
                 )
                 HorizontalDivider()
+            }
+        }
+    }
+}
+
+
+/** "No internet" list at the top of the Network tab: which apps are cut off, with a one-tap "allow". */
+@Composable
+private fun FirewallCard(vm: MainViewModel, actions: UiActions) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val on by io.github.sergmudrea.pkill.net.FirewallVpnService.active.collectAsStateWithLifecycle()
+    if (s.netBlocked.isEmpty()) {
+        Text(
+            tr("fw.empty"),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        return
+    }
+    androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(tr("fw.title", s.netBlocked.size), style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (on) tr("fw.running") else tr("fw.stopped"),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+            if (!on) androidx.compose.material3.TextButton(onClick = actions.applyFirewall) { Text(tr("fw.start")) }
+            s.netBlocked.sorted().forEach { pkg ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    AppIcon(pkg, vm.appLabel(pkg) ?: pkg, 28.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 8.dp))
+                    Text(vm.appLabel(pkg) ?: pkg, modifier = Modifier.weight(1f), maxLines = 1)
+                    androidx.compose.material3.TextButton(onClick = { vm.setNetBlocked(pkg, false, actions.applyFirewall) }) { Text(tr("fw.allow")) }
+                }
             }
         }
     }

@@ -23,6 +23,9 @@ class ProcScanner(private val ctx: Context) {
         ctx.assets.open(name).bufferedReader().use { it.readText() }
     }
 
+    @Volatile private var lastTicks: Map<Int, Long> = emptyMap()
+    @Volatile private var lastUptime = 0.0
+
     suspend fun scan(deep: Boolean): ScanResult {
         val r = ShellManager.exec(asset("scan.sh"), 60_000)
         if (r.out.isBlank()) return ScanResult(emptyList(), emptyMap(), error = r.err.trim().ifBlank { tr("scan.001") })
@@ -62,7 +65,15 @@ class ProcScanner(private val ctx: Context) {
             }
         }
         val net = runCatching { scanNet(perPid = deep && ShellManager.type == BackendType.ROOT) }.getOrNull()
+        // CPU load: compare process CPU time with the previous refresh.
+        val ticks = ProcParser.parseCpu(s["CPU"].orEmpty())
+        val up = ProcParser.parseUptime(s["UP"].orEmpty())
+        val cpu = if (up != null && lastUptime > 0 && ticks.isNotEmpty())
+            ProcParser.cpuPercent(lastTicks, ticks, up - lastUptime, Runtime.getRuntime().availableProcessors())
+        else emptyMap()
+        if (up != null && ticks.isNotEmpty()) { lastTicks = ticks; lastUptime = up }
         val procs = withConns(ProcParser.build(rows, args, lru, exe, hidden), net)
+            .map { p -> cpu[p.pid]?.let { p.copy(cpuPct = it) } ?: p }
             .sortedWith(compareByDescending<ProcInfo> { it.suspicious }.thenBy { it.kind.ordinal }.thenBy { it.name })
         return ScanResult(procs, events, hidden.size, deep, net = net)
     }

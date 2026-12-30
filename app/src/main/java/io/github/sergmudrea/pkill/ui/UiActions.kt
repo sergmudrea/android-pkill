@@ -31,6 +31,8 @@ class UiActions(
     val importTranslation: () -> Unit,
     /** Restart the app so a new language applies everywhere. */
     val restartApp: () -> Unit,
+    /** Re-applies the "no internet" list (asks for the VPN consent the first time). */
+    val applyFirewall: () -> Unit,
     /** Opens a system settings screen by its intent action (falls back to the main settings). */
     val openSettings: (String) -> Unit,
     /** Asks Android to uninstall the app (the system shows its own confirmation). */

@@ -190,6 +190,16 @@ data class SettingsState(
     val cleanKeep: Set<String> = emptySet(),
     /** Apps seen coming straight back after being closed (Android restarts them). */
     val respawners: Set<String> = emptySet(),
+    /** Apps with no internet (local firewall VPN). */
+    val netBlocked: Set<String> = emptySet(),
+    /** Apps the "Freeze" tile and button freeze together. */
+    val freezeList: Set<String> = emptySet(),
+    /** Show the technical parts: PIDs, native/kernel processes, services, users, signals. */
+    val expertMode: Boolean = false,
+    /** Xposed module: block background starts before the process is created. */
+    val xposedBlock: Boolean = true,
+    /** Xposed module: also block a denied app when the user opens it. */
+    val xposedBlockOpen: Boolean = false,
     /** Apps with the rule "запускать автоматом" are kept too. */
     val cleanKeepAllowRules: Boolean = true,
     /** Keep apps running a foreground service right now (music, navigation, calls). */
@@ -282,6 +292,11 @@ class Settings(ctx: Context) {
             .put("collapsedGroups", JSONArray(s.collapsedGroups.toList()))
             .put("cleanKeep", JSONArray(s.cleanKeep.toList()))
             .put("respawners", JSONArray(s.respawners.toList()))
+            .put("netBlocked", JSONArray(s.netBlocked.toList()))
+            .put("freezeList", JSONArray(s.freezeList.toList()))
+            .put("expertMode", s.expertMode)
+            .put("xposedBlock", s.xposedBlock)
+            .put("xposedBlockOpen", s.xposedBlockOpen)
             .put("cleanKeepAllowRules", s.cleanKeepAllowRules)
             .put("cleanKeepFgs", s.cleanKeepFgs)
             .put("cleanKillAll", s.cleanKillAll)
@@ -325,6 +340,11 @@ class Settings(ctx: Context) {
                 collapsedGroups = arr("collapsedGroups")?.toSet() ?: d.collapsedGroups,
                 cleanKeep = arr("cleanKeep")?.toSet() ?: d.cleanKeep,
                 respawners = arr("respawners")?.toSet() ?: d.respawners,
+                netBlocked = arr("netBlocked")?.toSet() ?: d.netBlocked,
+                freezeList = arr("freezeList")?.toSet() ?: d.freezeList,
+                expertMode = j.optBoolean("expertMode", d.expertMode),
+                xposedBlock = j.optBoolean("xposedBlock", d.xposedBlock),
+                xposedBlockOpen = j.optBoolean("xposedBlockOpen", d.xposedBlockOpen),
                 cleanKeepAllowRules = j.optBoolean("cleanKeepAllowRules", d.cleanKeepAllowRules),
                 cleanKeepFgs = j.optBoolean("cleanKeepFgs", d.cleanKeepFgs),
                 cleanKillAll = j.optBoolean("cleanKillAll", d.cleanKillAll),

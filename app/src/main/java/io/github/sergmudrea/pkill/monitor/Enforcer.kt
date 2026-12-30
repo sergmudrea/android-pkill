@@ -97,6 +97,22 @@ object Enforcer {
         )
     }
 
+    /**
+     * "Freeze" (Hail's suspend mode): the app cannot run, its icon turns grey, its notifications hide;
+     * nothing is deleted and one tap brings it back. Works with adb, root or device owner.
+     */
+    suspend fun freeze(ctx: android.content.Context, pkg: String, on: Boolean): ShellResult {
+        if (!Names.safe(pkg)) return bad(pkg)
+        if (ShellManager.backend.value == null && io.github.sergmudrea.pkill.admin.DeviceOwner.isOwner(ctx)) {
+            val ok = io.github.sergmudrea.pkill.admin.DeviceOwner.suspend(ctx, pkg, on)
+            return ShellResult(if (ok) 0 else 1, "", "")
+        }
+        return ShellManager.exec(
+            if (on) "am force-stop $pkg; pm suspend --user 0 $pkg 2>&1 || cmd package suspend $pkg"
+            else "pm unsuspend --user 0 $pkg 2>&1 || cmd package unsuspend $pkg",
+        )
+    }
+
     suspend fun setAppEnabled(pkg: String, enabled: Boolean): ShellResult {
         if (!Names.safe(pkg)) return bad(pkg)
         return ShellManager.exec(if (enabled) "pm enable $pkg" else "pm disable-user --user 0 $pkg")

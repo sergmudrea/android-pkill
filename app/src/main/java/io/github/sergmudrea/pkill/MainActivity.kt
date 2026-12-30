@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
             },
             importTranslation = { openTranslation.launch(arrayOf("application/json", "text/plain", "*/*")) },
             restartApp = { restart() },
+            applyFirewall = { applyFirewall() },
             openSettings = { action ->
                 runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
@@ -223,6 +224,28 @@ class MainActivity : ComponentActivity() {
     private fun stopDnsVpn() {
         Graph.settings.update { it.copy(dnsVpn = false) }
         startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
+    }
+
+    private val firewallConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) launchFirewall() else vm.toast(tr("fw.no_consent"))
+    }
+
+    /** Applies the "no internet" list: asks for the VPN consent once, then (re)starts the firewall VPN. */
+    private fun applyFirewall() {
+        if (Graph.settings.state.value.netBlocked.isEmpty()) {
+            io.github.sergmudrea.pkill.net.FirewallVpnService.apply(this)
+            return
+        }
+        val consent = VpnService.prepare(this)
+        if (consent != null) firewallConsent.launch(consent) else launchFirewall()
+    }
+
+    private fun launchFirewall() {
+        if (DnsVpnService.running.value) {
+            stopDnsVpn()
+            vm.toast(tr("fw.dns_off"))
+        }
+        io.github.sergmudrea.pkill.net.FirewallVpnService.apply(this)
     }
 
     private var pendingCapture: String? = null

@@ -145,6 +145,11 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
         }
 
         // ---------------------------------------------------------------- 1. Access
+        // ---------------------------------------------------------------- Simple / expert
+        Section(tr("expert.title"), if (s.expertMode) tr("expert.on") else tr("expert.off")) {
+            SwitchRow(tr("expert.switch"), tr("expert.hint"), s.expertMode) { vm.setExpert(it) }
+        }
+
         Section(tr("settings.001"), tr("settings.003", backend?.type?.label ?: tr("settings.002")), startOpen = backend == null) {
             Text(
                 tr("settings.004"),
@@ -334,7 +339,7 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
             ) { v -> vm.updateSettings { it.copy(textScale = v) } }
             ChoiceRow(
                 tr("settings.092"),
-                listOf(0 to tr("app.001"), 1 to tr("apps.tab"), 2 to tr("app.002"), 3 to tr("app.003"), 4 to tr("app.005")),
+                listOf(0 to tr("home.tab"), 1 to tr("apps.tab"), 2 to tr("home.tasks"), 3 to tr("app.002"), 4 to tr("app.005")),
                 s.startTab,
             ) { v -> vm.updateSettings { it.copy(startTab = v) } }
             SwitchRow(tr("settings.093"), tr("settings.094"), s.hints) { v ->
@@ -379,6 +384,21 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
 
         // ---------------------------------------------------------------- 9. Advanced
         Section(tr("settings.109"), tr("settings.110")) {
+            // LSPosed module: block before start (Thanox's strongest idea).
+            Text(tr("xp.title"), style = MaterialTheme.typography.titleSmall)
+            val xpOn = io.github.sergmudrea.pkill.xposed.XposedStatus.active
+            Text(
+                if (xpOn) tr("xp.active") else tr("xp.inactive"),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (xpOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (xpOn) {
+                SwitchRow(tr("xp.block"), tr("xp.block_hint"), s.xposedBlock) { vm.setXposed(block = it) }
+                SwitchRow(tr("xp.open"), tr("xp.open_hint"), s.xposedBlockOpen) { vm.setXposed(open = it) }
+            } else {
+                Text(tr("xp.howto"), style = MaterialTheme.typography.bodySmall)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 10.dp))
             DeviceOwnerSection(vm)
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
             Text(tr("settings.111"), style = MaterialTheme.typography.titleSmall)

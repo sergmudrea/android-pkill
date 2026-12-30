@@ -75,7 +75,7 @@ enum class ProcFilter(val ru: String) {
     ALL(tr("procs.005")),
 }
 
-enum class ProcSort(val ru: String) { RISK(tr("procs.006")), MEMORY(tr("procs.007")), NET(tr("events.014")), NAME(tr("procs.008")) }
+enum class ProcSort(val ru: String) { RISK(tr("procs.006")), MEMORY(tr("procs.007")), CPU(tr("tm.cpu")), NET(tr("events.014")), NAME(tr("procs.008")) }
 
 private fun ProcInfo.matches(f: ProcFilter): Boolean = when (f) {
     ProcFilter.ALL -> true
@@ -119,16 +119,23 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
     }
     var selected by remember { mutableStateOf<ProcInfo?>(null) }
 
-    val shown = remember(ui.procs, query, filter, sort, settings.showKernel) {
+    val expert = settings.expertMode
+    // Simple mode: apps only by default, no native/kernel filters; experts see everything.
+    val filters = if (expert) ProcFilter.entries else listOf(ProcFilter.APPS, ProcFilter.HIDDEN, ProcFilter.SUSPICIOUS, ProcFilter.ALL)
+    LaunchedEffect(expert) { if (filter !in filters) filter = ProcFilter.APPS }
+    val shown = remember(ui.procs, query, filter, sort, settings.showKernel, expert) {
         val q = query.trim()
         val list = ui.procs.filter { it.matches(filter) }
             .filter { settings.showKernel || filter == ProcFilter.KERNEL || it.kind != ProcKind.KERNEL }
+            .filter { expert || filter != ProcFilter.ALL || it.kind != ProcKind.KERNEL }
             .filter {
-            q.isEmpty() || it.name.contains(q, true) || it.args.contains(q, true) || it.pid.toString() == q
+            q.isEmpty() || it.name.contains(q, true) || it.args.contains(q, true) || it.pid.toString() == q ||
+                vm.appLabel(it.name)?.contains(q, true) == true
         }
         when (sort) {
             ProcSort.RISK -> list
             ProcSort.MEMORY -> list.sortedByDescending { it.rssKb }
+            ProcSort.CPU -> list.sortedByDescending { it.cpuPct }
             ProcSort.NET -> list.sortedByDescending { it.conns }
             ProcSort.NAME -> list.sortedBy { it.name }
         }
@@ -147,8 +154,8 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ProcFilter.entries.forEach { f ->
-                val n = ui.procs.count { it.matches(f) }
+            filters.forEach { f ->
+                val n = ui.procs.count { it.matches(f) && (expert || f != ProcFilter.ALL || it.kind != ProcKind.KERNEL) }
                 FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.ru} $n") })
             }
         }
@@ -161,7 +168,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
             OutlinedButton(onClick = { vm.scan(false) }, enabled = !ui.scanning, modifier = Modifier.weight(1f)) {
                 Text(tr("guide.011"), maxLines = 1)
             }
-            OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning, modifier = Modifier.weight(1f)) {
+            if (expert) OutlinedButton(onClick = { vm.scan(true) }, enabled = !ui.scanning, modifier = Modifier.weight(1f)) {
                 Text(tr("procs.012"), maxLines = 1)
             }
         }
@@ -201,7 +208,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
         LazyColumn(Modifier.fillMaxSize()) {
             if (!settings.groupProcs) {
                 items(shown, key = { it.pid }) { p ->
-                    ProcRow(p, rules[p.name] ?: rules[p.ruleKey], vm.appLabel(p.name), ui.events[p.pid]) { selected = p }
+                    ProcRow(p, rules[p.name] ?: rules[p.ruleKey], vm.appLabel(p.name), ui.events[p.pid], expert) { selected = p }
                 }
             } else {
                 groups.forEach { (g, list) ->
@@ -211,7 +218,7 @@ fun ProcessesScreen(vm: MainViewModel, actions: UiActions) {
                     }
                     if (!collapsed) {
                         items(list, key = { it.pid }) { p ->
-                            ProcRow(p, rules[p.name] ?: rules[p.ruleKey], vm.appLabel(p.name), ui.events[p.pid]) { selected = p }
+                            ProcRow(p, rules[p.name] ?: rules[p.ruleKey], vm.appLabel(p.name), ui.events[p.pid], expert) { selected = p }
                         }
                     }
                 }
@@ -298,28 +305,37 @@ private fun startLine(e: io.github.sergmudrea.pkill.proc.StartEvent?): String? {
 }
 
 @Composable
-private fun ProcRow(p: ProcInfo, rule: Rule?, label: String?, start: io.github.sergmudrea.pkill.proc.StartEvent?, onClick: () -> Unit) {
+private fun ProcRow(
+    p: ProcInfo, rule: Rule?, label: String?, start: io.github.sergmudrea.pkill.proc.StartEvent?, expert: Boolean, onClick: () -> Unit,
+) {
     val color = if (p.suspicious) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     ListItem(
+        leadingContent = { AppIcon(p.pkg, label ?: p.name.substringAfterLast('/'), 40.dp) },
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (p.suspicious) Icon(Icons.Default.Warning, null, tint = color, modifier = Modifier.size(16.dp))
-                Text(label ?: p.name, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label ?: p.name.substringAfterLast('/'), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         supportingContent = {
             Text(
                 buildString {
-                    if (label != null) append(p.name).append('\n')
-                    append("PID ${p.pid} · UID ${p.uid} · ${p.kind.ru}")
+                    // Simple mode: what a person cares about. Expert mode: the technical details too.
+                    if (expert) {
+                        if (label != null) append(p.name).append('\n')
+                        append("PID ${p.pid} · UID ${p.uid} · ${p.kind.ru}")
+                    } else {
+                        append(p.kind.ru)
+                    }
                     if (p.rssKb > 0) append(" · ${fmtBytes(p.rssKb * 1024)}")
+                    if (p.cpuPct >= 0.5f) append(" · CPU ${"%.0f".format(p.cpuPct)}%")
                     if (p.conns > 0) append(" · 🌐 ${p.conns}")
-                    startLine(start)?.let { append("\n$it") } ?: p.amState?.let { append("\n$it") }
+                    startLine(start)?.let { append("\n$it") } ?: p.amState?.takeIf { expert }?.let { append("\n$it") }
                     val fl = p.flags.filter { it.severity >= 1 }
                     if (fl.isNotEmpty()) append("\n⚠ " + fl.joinToString("; ") { it.ru })
                 },
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 5,
+                maxLines = if (expert) 5 else 3,
                 overflow = TextOverflow.Ellipsis,
             )
         },
