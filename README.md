@@ -110,6 +110,38 @@ Every running program.
   - *Disable app* (`pm disable-user`: gone from the launcher until enabled again), *Suspend completely* (device owner mode).
 - **Start rule** for this app and the **Strict** switch.
 
+### Task manager (first tab)
+
+The first bottom tab has the same tabs as Windows Task Manager, in a scrollable row at the top:
+
+| Tab | What it shows |
+|---|---|
+| **Processes** | The grouped process list described above |
+| **Performance** | Live graphs for the last 3 minutes, updated every 2 s, only while the tab is open: CPU load and per-core frequency (load needs adb/root), memory and zRAM swap, network speed down/up, storage, battery (level, temperature, current), device and uptime |
+| **App history** | Screen time, traffic and last use per app for 1, 7 or 30 days (usage access) |
+| **Startup** | Apps that start by themselves, with the "Block autostart" switch (same as Apps → Autostart) |
+| **Users** | Android users and profiles (owner, work profile, Secure Folder, guest) with their processes and memory |
+| **Details** | Every process in one flat table: PID, name, user (u0_a123, system, root…), state, memory. Tap a column header to sort |
+| **Services** | Running app services (with PID, foreground/started/bound, a Stop button) and Android's own init services (running/stopped) |
+
+### Apps
+
+- **Installed:** every app, filters *Yours / System / Disabled / All*, search, sort by name, recent update or running first. ● marks running apps. Tap an app: version, where it came from (Google Play, preinstalled, APK file), install and update dates, state and memory, autostart triggers, *Block autostart*, *Why does it come back?*, start rule, and the buttons *Close app*, *App info*, *Disable/Enable*, *Uninstall* (Android asks for confirmation).
+- **Autostart:** apps that can start without you, with what wakes them (phone boot, unlock, charger, push messages, network, Bluetooth, SMS, time change, other apps installed…) and a switch to block it. Blocking stops background work and waking by events (appops RUN_ANY_IN_BACKGROUND + the *restricted* standby bucket; with root also the boot receivers). Messengers and email then arrive late: block only what you do not need in the background.
+- **Rules:** the rules list (it used to be its own bottom tab).
+
+### Apps that come back after closing
+
+Some apps come back seconds after you close them. That is not the app failing to close: Android starts a new process (with a new PID) because something in the system needs it. android-pkill now checks this after every *Free memory* and *Close app*: it waits 3 seconds, refreshes, and lists the apps that came back with the reason:
+
+- default contactless payment app (NFC), accessibility service, notification access, current keyboard, always-on VPN, voice assistant, autofill, device administrator, live wallpaper, persistent system app;
+- other processes holding its services (for example `com.android.nfc` or `system_server`);
+- a foreground service, push messages from Google services.
+
+Each reason has a **Change** button that opens the right system settings screen. Such apps get the mark **↻ comes back by itself** and are unticked in the next cleaning list, so you do not waste battery closing them again and again.
+
+**Phantom rows.** A row is a snapshot from the last refresh. If a process exits in between, its card says so and the list refreshes. With root, a signal is never sent to a PID before checking that it still belongs to the same program.
+
 ### Network, Journal, Rules, Settings
 
 Described in their own sections below.
