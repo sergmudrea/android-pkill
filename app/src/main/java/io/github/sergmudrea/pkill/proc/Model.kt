@@ -48,7 +48,8 @@ data class ProcInfo(
     /** Key used for rules: package for apps, binary name for native processes. */
     val ruleKey: String get() = pkg ?: name
 
-    val suspicious: Boolean get() = flags.any { it.severity >= 1 }
+    /** Only strong signs count as suspicious; weak ones (often false without root) stay as notes in the card. */
+    val suspicious: Boolean get() = flags.any { it.severity >= 2 }
     val foreground: Boolean get() = amState?.contains("TOP") == true
 }
 

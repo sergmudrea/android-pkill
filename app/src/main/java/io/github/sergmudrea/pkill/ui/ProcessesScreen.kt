@@ -331,7 +331,7 @@ private fun ProcRow(
                     if (p.cpuPct >= 0.5f) append(" · CPU ${"%.0f".format(p.cpuPct)}%")
                     if (p.conns > 0) append(" · 🌐 ${p.conns}")
                     startLine(start)?.let { append("\n$it") } ?: p.amState?.takeIf { expert }?.let { append("\n$it") }
-                    val fl = p.flags.filter { it.severity >= 1 }
+                    val fl = p.flags.filter { it.severity >= if (expert) 1 else 2 }
                     if (fl.isNotEmpty()) append("\n⚠ " + fl.joinToString("; ") { it.ru })
                 },
                 style = MaterialTheme.typography.bodySmall,

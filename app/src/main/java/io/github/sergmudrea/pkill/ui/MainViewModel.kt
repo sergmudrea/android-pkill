@@ -475,7 +475,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (pkgs.isEmpty()) return
         pkgs.forEach { Graph.rules.put(Rule(it, Policy.ASK)) }
         Graph.settings.update { it.copy(bulkAsk = it.bulkAsk + pkgs, passive = if (makeActive) false else it.passive) }
-        Enforcer.syncBootDenyList(Graph.rules.rules.value.values.filter { it.policy == Policy.DENY }.map { it.key })
         io.github.sergmudrea.pkill.ActionLog.add("UI", "ask for ${pkgs.size}: ${pkgs.take(30).joinToString()}")
         toast(tr("ask.done", pkgs.size))
         if (makeActive && !Graph.settings.state.value.monitorEnabled) setMonitor(true)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -126,7 +127,7 @@ fun HomeScreen(
         Button(
             onClick = { vm.prepareClean() },
             enabled = backend != null && !ui.cleaning && !ui.scanning,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(64.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).heightIn(min = 64.dp),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(tr("home.speedup"), style = MaterialTheme.typography.titleMedium)
@@ -268,7 +269,12 @@ private fun Gauge(title: String, pct: Float, big: String, small: String, invert:
 
 @Composable
 private fun QuickButton(text: String, modifier: Modifier, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.height(52.dp)) {
-        Text(text, maxLines = 2, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+    // Grows with the text: long words and large font sizes must never be cut off.
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 56.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
     }
 }
