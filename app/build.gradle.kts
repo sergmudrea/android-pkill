@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "io.github.sergmudrea.pkill"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.sergmudrea.pkill"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 25
-        versionName = "2.2.1"
+        targetSdk = 36
+        versionCode = 26
+        versionName = "2.3.0"
         // Conscrypt (TLS for adb pairing) ships native code: keep only real phone ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -43,7 +43,9 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Fixed key from CI secrets (debug key as a fallback for local builds).
-            signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
+            // F-Droid builds with -PnoDebugSign and signs the unsigned APK itself.
+            signingConfig = signingConfigs.findByName("fixed")
+                ?: if (project.hasProperty("noDebugSign")) null else signingConfigs.getByName("debug")
         }
     }
 
@@ -52,9 +54,11 @@ android {
     // "full": adds the auto-tap accessibility service. Google Play Protect blocks installing apps with
     // such a service from a browser or file manager, but not over adb, so the std app installs it via adb.
     flavorDimensions += "edition"
+    // "play": for Google Play (same as std, but without installing APKs over adb, which Play forbids).
     productFlavors {
-        create("std") { dimension = "edition" }
-        create("full") { dimension = "edition" }
+        create("std") { dimension = "edition"; buildConfigField("boolean", "SELF_INSTALL", "true") }
+        create("full") { dimension = "edition"; buildConfigField("boolean", "SELF_INSTALL", "true") }
+        create("play") { dimension = "edition"; buildConfigField("boolean", "SELF_INSTALL", "false") }
     }
 
     compileOptions {

@@ -12,6 +12,11 @@
 
 ---
 
+## Где скачать
+
+- **Релизы GitHub** — `android-pkill.apk` (обычная) и `android-pkill-full.apk` (с автонажатием).
+- **IzzyOnDroid / F-Droid / Google Play** — заявки подаются. Тексты и картинки: `fastlane/metadata/android/`; инструкции: `docs/store/`; политика конфиденциальности: `PRIVACY.md`.
+
 ## Содержание
 
 1. [Установка](#установка)

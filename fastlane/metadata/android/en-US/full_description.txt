@@ -1,0 +1,21 @@
+android-pkill shows everything that runs on your phone — also the processes other task managers hide — tells you who started each one, and lets you stop it, block it from starting again, or let it run. It explains things in plain words, not only for experts.
+
+<b>What it does</b>
+• All processes, with the app that launched them, memory, CPU and network for each.
+• "Why does it come back?" — the app finds what restarts a closed app (a push service, a widget, accessibility, a default app, another app bound to it) and opens the right setting.
+• Rules for every app: allow, ask, or deny when it starts. A passive journal records what started and when, from boot.
+• Installed apps, autostart (what wakes up on boot, unlock, charging, network…), one-tap "ask before autostart" for all unimportant apps.
+• Freeze apps (they stay installed but cannot run) and a "No internet" switch per app (a local firewall, no data leaves the phone).
+• Phone memory: RAM by app with proportional bars; storage weighed folder by folder with tiles like WinDirStat; big files; identical copies; leftovers of removed apps; app caches.
+• Task manager tabs like on Windows: performance graphs, app history, startup, users, details, services.
+• Own packet sniffer for the apps you choose, DNS log, Bluetooth/audio journal.
+
+<b>How it gets access — no root needed</b>
+• Built-in adb over Wireless debugging (paired once in Developer options, no computer, no extra app). Optionally keeps working without Wi-Fi until restart.
+• Shizuku or root work too; an LSPosed module is included for rooted phones.
+• Without any of these the app still shows usage history, network, storage and the journal.
+
+<b>Privacy</b>
+No ads, no trackers, no account. Nothing leaves the phone. The only network access is a reverse-DNS lookup when you tap on an address.
+
+Open source (MIT): https://github.com/sergmudrea/android-pkill

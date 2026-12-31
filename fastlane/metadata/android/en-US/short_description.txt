@@ -1,0 +1,1 @@
+See every process, who started it, and stop it — RAM, storage, network

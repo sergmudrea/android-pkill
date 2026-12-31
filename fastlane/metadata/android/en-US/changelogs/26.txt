@@ -1,0 +1,5 @@
+• Phone memory: RAM bars, folder tiles like WinDirStat, big files, copies, leftovers, caches
+• Close apps without adb or Wi-Fi (auto-tap, full edition)
+• adb without Wi-Fi until restart
+• Install the full edition or updates over adb
+• Targets Android 16

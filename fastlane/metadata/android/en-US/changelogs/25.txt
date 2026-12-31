@@ -1,0 +1,1 @@
+Two editions: android-pkill.apk installs from a browser or file manager; android-pkill-full.apk adds auto-tap and is installed from inside the app over adb (Play Protect blocks sideloading apps with an accessibility service).

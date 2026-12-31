@@ -615,6 +615,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun installViaShell(uri: android.net.Uri) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         val app = getApplication<Application>()
+        if (!io.github.sergmudrea.pkill.BuildConfig.SELF_INSTALL) return@launch
         if (ShellManager.backend.value == null) {
             toast(tr("inst.need_adb"))
             return@launch

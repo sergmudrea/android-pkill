@@ -1,0 +1,30 @@
+Categories:
+  - System
+  - Security
+License: MIT
+AuthorName: Serghei Mudrea
+WebSite: https://github.com/sergmudrea/android-pkill
+SourceCode: https://github.com/sergmudrea/android-pkill
+IssueTracker: https://github.com/sergmudrea/android-pkill/issues
+Changelog: https://github.com/sergmudrea/android-pkill/releases
+
+AutoName: android-pkill
+
+RepoType: git
+Repo: https://github.com/sergmudrea/android-pkill.git
+
+Builds:
+  - versionName: 2.3.0
+    versionCode: 26
+    commit: v2.3.0
+    subdir: app
+    gradle:
+      - std
+    gradleprops:
+      - noDebugSign
+    ndk: r27c
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 2.3.0
+CurrentVersionCode: 26

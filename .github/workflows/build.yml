@@ -27,7 +27,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
 
       - name: Unit tests
         run: gradle --no-daemon testStdDebugUnitTest
@@ -60,7 +60,7 @@ jobs:
           echo "signing key OK"
 
       - name: Build APKs
-        run: gradle --no-daemon assembleStdDebug assembleStdRelease assembleFullRelease
+        run: gradle --no-daemon assembleStdDebug assembleStdRelease assembleFullRelease bundlePlayRelease
 
       - name: Collect APKs and the boot module
         run: |
@@ -68,6 +68,7 @@ jobs:
           cp app/build/outputs/apk/std/debug/app-std-debug.apk dist/android-pkill-debug.apk
           cp app/build/outputs/apk/std/release/app-std-release.apk dist/android-pkill.apk
           cp app/build/outputs/apk/full/release/app-full-release.apk dist/android-pkill-full.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab dist/android-pkill-play.aab
           (cd magisk && zip -r -9 ../dist/android-pkill-magisk.zip . -x '.*')
           ls -l dist
 

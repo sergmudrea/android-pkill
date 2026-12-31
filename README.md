@@ -4,6 +4,11 @@
 
 ---
 
+## Where to get it
+
+- **GitHub releases** — `android-pkill.apk` (standard) and `android-pkill-full.apk` (with auto-tap).
+- **IzzyOnDroid / F-Droid / Google Play** — being submitted. Store texts and images: `fastlane/metadata/android/`; submission notes: `docs/store/`; privacy policy: `PRIVACY.md`.
+
 ## English
 
 **A process firewall and watchdog for Android.** It shows every running process, including hidden ones, how much memory each one uses, where it connects on the internet and **who started it**. You can close any of them and set a rule for the future: **start automatically / ask / deny**. A passive watcher records everything that happens on the phone and starts at boot. With the optional root module it starts **before Android itself**.

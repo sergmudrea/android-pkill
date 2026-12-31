@@ -1035,5 +1035,6 @@
  "inst.going": "Installing version {0}… The app will close; open it again.",
  "inst.ok": "Installed.",
  "inst.fail": "Install failed: {0}",
- "inst.log": "install over shell: version {0}"
+ "inst.log": "install over shell: version {0}",
+ "auto.play": "Auto-tap is not part of the Google Play version (Play does not allow it). It is in android-pkill-full.apk on GitHub."
 }
