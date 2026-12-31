@@ -49,8 +49,11 @@ object AutoTap {
     fun component(ctx: Context) = ComponentName(ctx, AutoTapService::class.java)
     val active: Boolean get() = service != null
 
+    /** The service exists only in the "full" edition (Play Protect blocks sideloading apps that have one). */
+    val available: Boolean get() = io.github.sergmudrea.pkill.BuildConfig.FLAVOR == "full"
+
     /** True when the app can switch the service on by itself (WRITE_SECURE_SETTINGS was granted once over adb). */
-    fun canSelfEnable(ctx: Context) =
+    fun canSelfEnable(ctx: Context) = available &&
         ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
     /** Adds our service to the enabled list, keeping every other one the user has. */
@@ -67,6 +70,7 @@ object AutoTap {
     /** Ready to work: already on, or switched on now (waits up to 3 s for the system to start it). */
     suspend fun ensure(ctx: Context): Boolean {
         if (active) return true
+        if (!available) return false
         if (!canSelfEnable(ctx) || !selfEnable(ctx)) return false
         repeat(30) {
             if (active) return true

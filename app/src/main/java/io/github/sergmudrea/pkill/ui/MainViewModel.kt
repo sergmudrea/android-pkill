@@ -608,6 +608,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshAdbLocal()
     }
 
+    /**
+     * Installs an APK of this app over adb/root ("pm install"). Installs from the shell are not
+     * subject to Play Protect's block on sideloaded apps with an accessibility service, so this is
+     * how the full edition (or any update) goes on. Only APKs of this very app are accepted.
+     */
+    fun installViaShell(uri: android.net.Uri) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val app = getApplication<Application>()
+        if (ShellManager.backend.value == null) {
+            toast(tr("inst.need_adb"))
+            return@launch
+        }
+        val dir = app.getExternalFilesDir(null) ?: run { toast(tr("inst.fail", "storage")); return@launch }
+        val f = java.io.File(dir, "install.apk")
+        val copied = runCatching {
+            app.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+        }.isSuccess
+        if (!copied) { toast(tr("inst.fail", "copy")); return@launch }
+        val info = runCatching { app.packageManager.getPackageArchiveInfo(f.absolutePath, 0) }.getOrNull()
+        if (info?.packageName != app.packageName) {
+            f.delete()
+            toast(tr("inst.not_ours"))
+            return@launch
+        }
+        io.github.sergmudrea.pkill.ActionLog.add("INSTALL", tr("inst.log", info.versionName ?: "?"))
+        toast(tr("inst.going", info.versionName ?: "?"))
+        Graph.settings.flush()
+        kotlinx.coroutines.delay(1200)
+        // The app is replaced and closed by Android while this runs; reopen it afterwards.
+        val r = ShellManager.exec("pm install -r '${f.absolutePath}'", 120_000)
+        toast(if (r.ok && r.out.contains("Success")) tr("inst.ok") else tr("inst.fail", (r.err + r.out).take(160)))
+    }
+
     /** Storage / RAM screen over the tabs (null = closed; otherwise the sub-tab to open). */
     val storageOpen = MutableStateFlow<Int?>(null)
 

@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.sergmudrea.pkill"
         minSdk = 23
         targetSdk = 35
-        versionCode = 24
-        versionName = "2.2.0"
+        versionCode = 25
+        versionName = "2.2.1"
         // Conscrypt (TLS for adb pairing) ships native code: keep only real phone ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -45,6 +45,16 @@ android {
             // Fixed key from CI secrets (debug key as a fallback for local builds).
             signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
+    }
+
+    // Two editions with the same id and key, so either installs over the other.
+    // "std": installs from a browser or file manager like any APK.
+    // "full": adds the auto-tap accessibility service. Google Play Protect blocks installing apps with
+    // such a service from a browser or file manager, but not over adb, so the std app installs it via adb.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("std") { dimension = "edition" }
+        create("full") { dimension = "edition" }
     }
 
     compileOptions {

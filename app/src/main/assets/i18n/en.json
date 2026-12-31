@@ -951,7 +951,7 @@
  "auto.open": "Open Accessibility settings",
  "auto.restricted_btn": "App info (allow restricted settings)",
  "auto.restricted": "In Accessibility → Installed apps, turn on \"android-pkill: auto-tap\". If it is greyed out (Samsung, Android 13+): App info → ⋮ (top right) → \"Allow restricted settings\", then try again. Once adb has been paired, the app can turn it on by itself.",
- "auto.need": "No adb and auto-tap is off. Turn on auto-tap in Settings → Access, or connect adb.",
+ "auto.need": "No adb, and auto-tap is not available (it is in the full edition, Settings → Access) or not turned on. Or connect adb.",
  "auto.result": "Closed: {0}, already stopped: {1}, failed: {2}",
  "auto.cancelled": " (stopped by you)",
  "auto.stop": "■ Stop  {0}/{1}",
@@ -1026,5 +1026,14 @@
  "st.k_doc": "Documents",
  "st.k_archive": "Archives",
  "st.k_apk": "APK",
- "st.k_other": "Other"
+ "st.k_other": "Other",
+ "auto.std": "This is the standard edition, without auto-tap: Google Play Protect blocks installing apps with an accessibility service from a browser or file manager. To get it, download android-pkill-full.apk from the release page and install it with the button below (over adb; Play Protect does not block that). Settings and rules stay.",
+ "inst.hint": "Install an update or the full edition over adb: pick the downloaded android-pkill APK. Works when \"Play Protect\" blocks a normal install. The app closes and is replaced; open it again.",
+ "inst.btn": "Install APK over adb",
+ "inst.need_adb": "Needs adb (or root/Shizuku) connected.",
+ "inst.not_ours": "That file is not an android-pkill APK. Only this app's own APKs are installed here.",
+ "inst.going": "Installing version {0}… The app will close; open it again.",
+ "inst.ok": "Installed.",
+ "inst.fail": "Install failed: {0}",
+ "inst.log": "install over shell: version {0}"
 }

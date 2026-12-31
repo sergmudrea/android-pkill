@@ -210,12 +210,14 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
             LaunchedEffect(Unit) { autoOn = io.github.sergmudrea.pkill.auto.AutoTap.active }
             Text(tr("auto.title"), style = MaterialTheme.typography.titleSmall)
             Text(tr("auto.text"), style = MaterialTheme.typography.bodySmall)
-            Text(
+            if (!io.github.sergmudrea.pkill.auto.AutoTap.available) {
+                Text(tr("auto.std"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            } else Text(
                 if (autoOn) tr("auto.on") else tr("auto.off"),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (autoOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!autoOn) {
+            if (io.github.sergmudrea.pkill.auto.AutoTap.available && !autoOn) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (io.github.sergmudrea.pkill.auto.AutoTap.canSelfEnable(ctx)) {
@@ -227,6 +229,9 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 }
                 if (!io.github.sergmudrea.pkill.auto.AutoTap.canSelfEnable(ctx)) Text(tr("auto.restricted"), style = MaterialTheme.typography.labelSmall)
             }
+            // Install the full edition / any update through adb: Play Protect does not block shell installs.
+            Text(tr("inst.hint"), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+            OutlinedButton(enabled = backend != null, onClick = actions.pickApkToInstall) { Text(tr("inst.btn")) }
 
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
             Text(tr("settings.016"), style = MaterialTheme.typography.titleSmall)

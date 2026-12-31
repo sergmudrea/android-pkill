@@ -30,7 +30,7 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: gradle --no-daemon testStdDebugUnitTest
 
       - name: Signing key
         env:
@@ -60,13 +60,14 @@ jobs:
           echo "signing key OK"
 
       - name: Build APKs
-        run: gradle --no-daemon assembleDebug assembleRelease
+        run: gradle --no-daemon assembleStdDebug assembleStdRelease assembleFullRelease
 
       - name: Collect APKs and the boot module
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/android-pkill-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/android-pkill.apk
+          cp app/build/outputs/apk/std/debug/app-std-debug.apk dist/android-pkill-debug.apk
+          cp app/build/outputs/apk/std/release/app-std-release.apk dist/android-pkill.apk
+          cp app/build/outputs/apk/full/release/app-full-release.apk dist/android-pkill-full.apk
           (cd magisk && zip -r -9 ../dist/android-pkill-magisk.zip . -x '.*')
           ls -l dist
 
@@ -91,10 +92,12 @@ jobs:
           make_latest: true
           body: |
             - `android-pkill.apk` — the app / приложение (Android 6+). Install it over the previous version / ставится поверх прошлой версии.
+            - `android-pkill-full.apk` — the same plus auto-tap (closes apps without adb/Wi-Fi). Google Play Protect blocks installing it from a browser or file manager: install it from inside the app (Settings → Access → "Install over adb"), or pause Play Protect for the install. / То же самое плюс автонажатие. Google Play Защита не даёт поставить его из браузера или файлового менеджера: ставь из самой программы (Настройки → Доступ → «Установить через adb») или на время установки выключи Play Защиту.
             - `android-pkill-magisk.zip` — early-start module for Magisk / KernelSU / APatch (root only) / модуль раннего старта (только root)
 
             Every release is signed with the same key. If Android says "conflicts with another package", an old build (signed differently) is installed: save a backup in the app, uninstall it once, install this one.
             Все версии подписаны одним ключом. Если Android пишет «конфликтует с другим пакетом», стоит старая сборка с другой подписью: сохрани копию в программе, один раз удали её и поставь эту.
           files: |
             dist/android-pkill.apk
+            dist/android-pkill-full.apk
             dist/android-pkill-magisk.zip

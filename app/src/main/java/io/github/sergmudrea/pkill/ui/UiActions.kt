@@ -37,6 +37,8 @@ class UiActions(
     val openSettings: (String) -> Unit,
     /** Asks Android to uninstall the app (the system shows its own confirmation). */
     val uninstall: (String) -> Unit,
+    /** Picks an APK of this app and installs it over adb/root (gets past Play Protect's sideload block). */
+    val pickApkToInstall: () -> Unit,
     /** Starts any system screen (all-files access, accessibility settings). */
     val openIntent: (android.content.Intent) -> Unit,
 )

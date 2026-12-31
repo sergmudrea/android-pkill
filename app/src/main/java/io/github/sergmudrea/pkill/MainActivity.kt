@@ -71,6 +71,10 @@ class MainActivity : ComponentActivity() {
         if (uri != null) writeText(uri, io.github.sergmudrea.pkill.I18n.template(this, exportLang), tr("lang.saved"))
     }
 
+    private val openApk = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.installViaShell(uri)
+    }
+
     private val openTranslation = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching {
@@ -165,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
             },
+            pickApkToInstall = { openApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")) },
             openIntent = { i ->
                 runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
                     // Some ROMs lack the per-app screen: open the general list instead.
