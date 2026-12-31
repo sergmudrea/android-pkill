@@ -394,6 +394,8 @@ private fun ProcessSheet(vm: MainViewModel, actions: UiActions, p: ProcInfo, rul
             KV(tr("procs.029"), p.amState)
             KV(tr("procs.030"), if (p.rssKb > 0) fmtBytes(p.rssKb * 1024) else null)
 
+            LivePanel(vm, actions, p)
+
             if (expl?.alive == false) {
                 Text(
                     tr("phantom.banner", p.pid),
@@ -667,4 +669,101 @@ internal fun DetailsScreen(vm: MainViewModel, actions: UiActions) {
         }
     }
     selected?.let { p -> ProcessSheet(vm, actions, p, rules[p.ruleKey]) { selected = null } }
+}
+
+
+/**
+ * "Right now": what the process uses at this moment, refreshed every 2 s while the card is open —
+ * CPU, memory, threads, whom it talks to on the internet, and (with the built-in sniffer on) what it sends.
+ */
+@Composable
+internal fun LivePanel(vm: MainViewModel, actions: UiActions, p: ProcInfo) {
+    var live by remember(p.pid) { mutableStateOf<MainViewModel.Live?>(null) }
+    var noAccess by remember(p.pid) { mutableStateOf(false) }
+    LaunchedEffect(p.pid) {
+        while (true) {
+            val l = vm.live(p)
+            if (l == null) { noAccess = true; break }
+            live = l
+            if (l.gone) break
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+    val capOn by io.github.sergmudrea.pkill.net.capture.CaptureVpnService.active.collectAsStateWithLifecycle()
+    val capTarget by io.github.sergmudrea.pkill.net.capture.CaptureVpnService.target.collectAsStateWithLifecycle()
+    val capVersion by io.github.sergmudrea.pkill.net.capture.CaptureStore.version.collectAsStateWithLifecycle()
+    val watching = capOn && (capTarget == null || capTarget == p.pkg)
+
+    androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(tr("live.title"), style = MaterialTheme.typography.titleMedium)
+            val l = live
+            when {
+                noAccess -> Text(tr("live.noaccess"), style = MaterialTheme.typography.bodySmall)
+                l == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                l.gone -> Text(tr("phantom.banner", p.pid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                else -> {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        LiveNum(tr("tm.cpu"), l.cpuPct?.let { "%.1f%%".format(it) } ?: "…")
+                        LiveNum(tr("procs.036"), fmtBytes(l.rssKb * 1024))
+                        if (l.swapKb > 0) LiveNum(tr("live.swap"), fmtBytes(l.swapKb * 1024))
+                        LiveNum(tr("live.threads"), l.threads.toString())
+                    }
+                    val conns = l.conns
+                    Text(
+                        if (conns.isEmpty()) tr("live.net_none") else tr("live.net_n", conns.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (conns.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
+                    )
+                    conns.groupBy { it.remoteIp to it.remotePort }.entries.take(10).forEach { (k, cs) ->
+                        val host = vm.hostOf(k.first)
+                        Text(
+                            "• " + (host?.let { "$it  " } ?: "") + (if (k.first.contains(':')) "[${k.first}]" else k.first) + ":" + k.second +
+                                " · " + cs.first().proto.uppercase().removeSuffix("6") + " " + cs.first().state.lowercase() +
+                                (if (cs.size > 1) " ×${cs.size}" else ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (conns.isNotEmpty() && conns.none { vm.hostOf(it.remoteIp) != null }) {
+                        Text(tr("live.names_hint"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            // What it sends: flows from the built-in sniffer for this app.
+            val pkg = p.pkg
+            if (pkg != null) {
+                Spacer(Modifier.size(8.dp))
+                if (watching) {
+                    val flows = remember(capVersion) {
+                        io.github.sergmudrea.pkill.net.capture.CaptureStore.flowsSnapshot().filter { it.uid == p.uid }.take(12)
+                    }
+                    Text(tr("live.traffic", fmtBytes(flows.sumOf { it.up }), fmtBytes(flows.sumOf { it.down })), style = MaterialTheme.typography.titleSmall)
+                    if (flows.isEmpty()) Text(tr("live.traffic_wait"), style = MaterialTheme.typography.bodySmall)
+                    val now = System.currentTimeMillis()
+                    flows.forEach { f ->
+                        Text(
+                            "• " + (f.host ?: f.remoteIp) + ":" + f.remotePort + "  ↑ " + fmtBytes(f.up) + "  ↓ " + fmtBytes(f.down) +
+                                "  · " + tr("live.ago", ((now - f.last) / 1000).coerceAtLeast(0)) + (f.note?.let { "\n   $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(onClick = actions.stopCapture) { Text(tr("capture.001")) }
+                } else {
+                    OutlinedButton(onClick = { actions.pcapdroid(pkg) }) { Text(tr("live.watch")) }
+                    Text(tr("live.watch_hint"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveNum(title: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

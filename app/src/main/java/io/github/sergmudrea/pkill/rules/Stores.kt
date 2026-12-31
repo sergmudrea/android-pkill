@@ -194,6 +194,8 @@ data class SettingsState(
     val netBlocked: Set<String> = emptySet(),
     /** Apps the "Freeze" tile and button freeze together. */
     val freezeList: Set<String> = emptySet(),
+    /** Apps that got "ask" from the one-tap button (so the same button can undo exactly these). */
+    val bulkAsk: Set<String> = emptySet(),
     /** Show the technical parts: PIDs, native/kernel processes, services, users, signals. */
     val expertMode: Boolean = false,
     /** Xposed module: block background starts before the process is created. */
@@ -300,6 +302,7 @@ class Settings(ctx: Context) {
             .put("respawners", JSONArray(s.respawners.toList()))
             .put("netBlocked", JSONArray(s.netBlocked.toList()))
             .put("freezeList", JSONArray(s.freezeList.toList()))
+            .put("bulkAsk", JSONArray(s.bulkAsk.toList()))
             .put("expertMode", s.expertMode)
             .put("xposedBlock", s.xposedBlock)
             .put("xposedBlockOpen", s.xposedBlockOpen)
@@ -348,6 +351,7 @@ class Settings(ctx: Context) {
                 respawners = arr("respawners")?.toSet() ?: d.respawners,
                 netBlocked = arr("netBlocked")?.toSet() ?: d.netBlocked,
                 freezeList = arr("freezeList")?.toSet() ?: d.freezeList,
+                bulkAsk = arr("bulkAsk")?.toSet() ?: d.bulkAsk,
                 expertMode = j.optBoolean("expertMode", d.expertMode),
                 xposedBlock = j.optBoolean("xposedBlock", d.xposedBlock),
                 xposedBlockOpen = j.optBoolean("xposedBlockOpen", d.xposedBlockOpen),

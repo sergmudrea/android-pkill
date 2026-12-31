@@ -453,6 +453,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadInstalled(force = true)
     }
 
+    // ---------------------------------------------------------------- one tap: "ask" for everything unimportant
+    /**
+     * Apps that start by themselves and are not needed for the phone to work, without a rule yet:
+     * your own apps (and updated system apps with an icon), minus essentials and android-pkill itself.
+     */
+    fun askCandidates(): List<String> {
+        val ui = _ui.value
+        val byPkg = ui.installed.associateBy { it.pkg }
+        val rules = Graph.rules.rules.value
+        val self = getApplication<Application>().packageName
+        return ui.autostart.keys.filter { pkg ->
+            val a = byPkg[pkg] ?: return@filter false
+            pkg != self && rules[pkg] == null &&
+                !io.github.sergmudrea.pkill.proc.Essentials.isEssential(pkg) &&
+                (!a.system || a.updatedSystem && a.launcher)
+        }.sortedBy { labelOf(it).lowercase() }
+    }
+
+    fun askAll(pkgs: List<String>, makeActive: Boolean) {
+        if (pkgs.isEmpty()) return
+        pkgs.forEach { Graph.rules.put(Rule(it, Policy.ASK)) }
+        Graph.settings.update { it.copy(bulkAsk = it.bulkAsk + pkgs, passive = if (makeActive) false else it.passive) }
+        Enforcer.syncBootDenyList(Graph.rules.rules.value.values.filter { it.policy == Policy.DENY }.map { it.key })
+        io.github.sergmudrea.pkill.ActionLog.add("UI", "ask for ${pkgs.size}: ${pkgs.take(30).joinToString()}")
+        toast(tr("ask.done", pkgs.size))
+        if (makeActive && !Graph.settings.state.value.monitorEnabled) setMonitor(true)
+    }
+
+    /** Removes only the rules the one-tap button set and that are still "ask". */
+    fun undoAskAll() {
+        val list = Graph.settings.state.value.bulkAsk
+        var n = 0
+        list.forEach { k -> if (Graph.rules.get(k)?.policy == Policy.ASK) { Graph.rules.remove(k); n++ } }
+        Graph.settings.update { it.copy(bulkAsk = emptySet()) }
+        toast(tr("ask.undone", n))
+    }
+
+    // ---------------------------------------------------------------- live view of one process
+    data class Live(
+        val cpuPct: Float?,
+        val rssKb: Long,
+        val swapKb: Long,
+        val threads: Int,
+        val conns: List<io.github.sergmudrea.pkill.proc.Conn>,
+        val gone: Boolean,
+    )
+
+    private val liveTicks = HashMap<Int, Pair<Long, Double>>()
+
+    /** One sample of what [p] uses right now: CPU since the last sample, memory, threads, its connections. */
+    suspend fun live(p: ProcInfo): Live? = withContext(Dispatchers.IO) {
+        if (ShellManager.backend.value == null) return@withContext null
+        val script = buildString {
+            append("echo @@ST; cat /proc/${p.pid}/stat 2>/dev/null\n")
+            append("echo @@STATUS; grep -E '^(VmRSS|VmSwap|Threads):' /proc/${p.pid}/status 2>/dev/null\n")
+            append("echo @@UP; cat /proc/uptime\n")
+            for (f in listOf("tcp", "tcp6", "udp", "udp6")) append("echo @@N$f; awk -v u=${p.uid} 'NR>1 && \$8==u' /proc/net/$f 2>/dev/null\n")
+            append("echo @@END\n")
+        }
+        val s = io.github.sergmudrea.pkill.proc.ProcParser.sections(ShellManager.exec(script, 8_000, quiet = true).out)
+        val stat = s["ST"]?.firstOrNull()
+        if (stat.isNullOrBlank()) return@withContext Live(null, 0, 0, 0, emptyList(), gone = true)
+        val ticks = stat.substringAfterLast(") ").split(' ').let { a -> (a.getOrNull(11)?.toLongOrNull() ?: 0) + (a.getOrNull(12)?.toLongOrNull() ?: 0) }
+        val up = io.github.sergmudrea.pkill.proc.ProcParser.parseUptime(s["UP"].orEmpty()) ?: 0.0
+        val prev = liveTicks[p.pid]
+        liveTicks[p.pid] = ticks to up
+        val cores = Runtime.getRuntime().availableProcessors()
+        val cpu = prev?.let { (t0, u0) -> if (up > u0) ((ticks - t0) * 100.0 / ((up - u0) * 100.0 * cores)).toFloat().coerceIn(0f, 100f) else null }
+        fun kv(k: String) = s["STATUS"].orEmpty().firstOrNull { it.startsWith("$k:") }?.substringAfter(':')?.trim()?.substringBefore(' ')?.toLongOrNull() ?: 0
+        val conns = listOf("tcp", "tcp6", "udp", "udp6").flatMap { f ->
+            io.github.sergmudrea.pkill.proc.NetParser.parseProcNet(s["N$f"].orEmpty(), f)
+        }.filter { it.isRemote }
+        Live(cpu, kv("VmRSS"), kv("VmSwap"), kv("Threads").toInt(), conns, gone = false)
+    }
+
+    /** A name for a remote address if the capture or the DNS log has seen one. */
+    fun hostOf(ip: String): String? =
+        io.github.sergmudrea.pkill.net.capture.CaptureStore.nameOf(ip) ?: io.github.sergmudrea.pkill.net.DnsLog.hostFor(ip)
+
     fun forgetRespawner(pkg: String) = Graph.settings.update { it.copy(respawners = it.respawners - pkg) }
 
     fun clean(pkgs: List<String>) = viewModelScope.launch {

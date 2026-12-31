@@ -101,6 +101,9 @@ object CaptureStore {
     }
 
     @Synchronized
+    /** Domain seen for [ip] in DNS answers during the capture, if any. */
+    fun nameOf(ip: String): String? = synchronized(this) { names[ip] }
+
     fun flowsSnapshot(): List<Flow> = flows.values.sortedByDescending { it.last }
 
     @Synchronized

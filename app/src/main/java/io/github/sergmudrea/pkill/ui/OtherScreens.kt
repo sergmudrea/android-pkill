@@ -83,6 +83,7 @@ fun EventsScreen(vm: MainViewModel) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        AskAllCard(vm)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

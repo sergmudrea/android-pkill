@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -278,6 +279,7 @@ internal fun AutostartList(vm: MainViewModel, actions: UiActions) {
 
     Column(Modifier.fillMaxSize()) {
         TabHint(vm, "autostart", tr("apps.auto_hint"))
+        AskAllCard(vm)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AutoFilter.entries.forEach { f ->
                 FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${tr(f.key)} ${ui.autostart.values.count { it.matches(f) }}") })
@@ -423,5 +425,72 @@ internal fun ToggleRow(title: String, hint: String, checked: Boolean, onChange: 
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+
+/**
+ * One tap: every unimportant app that starts by itself gets the rule "ask", so nothing starts in the
+ * background without your yes. Shows the list first; the same card can undo exactly these rules.
+ */
+@Composable
+internal fun AskAllCard(vm: MainViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadInstalled() }
+    val candidates = remember(ui.installed, ui.autostart, show) { vm.askCandidates() }
+    androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(tr("ask.title"), style = MaterialTheme.typography.titleSmall)
+            Text(tr("ask.hint"), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = { show = true }, enabled = candidates.isNotEmpty() && !ui.installedBusy) {
+                    Text(if (candidates.isEmpty()) tr("ask.nothing") else tr("ask.button", candidates.size))
+                }
+                if (s.bulkAsk.isNotEmpty()) OutlinedButton(onClick = { vm.undoAskAll() }) { Text(tr("ask.undo", s.bulkAsk.size)) }
+            }
+        }
+    }
+    if (show) {
+        var active by remember { mutableStateOf(s.passive || !s.monitorEnabled) }
+        val picked = remember(candidates) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>().apply { candidates.forEach { put(it, true) } } }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { show = false },
+            title = { Text(tr("ask.title")) },
+            text = {
+                Column {
+                    Text(tr("ask.explain"), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.size(6.dp))
+                    LazyColumn(Modifier.height(280.dp)) {
+                        items(candidates, key = { it }) { pkg ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { picked[pkg] = !(picked[pkg] ?: true) }.padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.Checkbox(checked = picked[pkg] ?: true, onCheckedChange = { picked[pkg] = it })
+                                AppIcon(pkg, vm.appLabel(pkg) ?: pkg, 28.dp)
+                                Spacer(Modifier.size(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(vm.appLabel(pkg) ?: pkg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(ui.autostart[pkg]?.triggers?.joinToString(" · ") { tr(it) }.orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = active, onCheckedChange = { active = it })
+                        Text(tr("ask.active"), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.askAll(candidates.filter { picked[it] != false }, active)
+                    show = false
+                }) { Text(tr("ask.apply", candidates.count { picked[it] != false })) }
+            },
+            dismissButton = { TextButton(onClick = { show = false }) { Text(tr("screens.028")) } },
+        )
     }
 }
