@@ -90,7 +90,11 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           body: |
-            - `android-pkill.apk` — приложение (Android 6+, root или Shizuku)
-            - `android-pkill-magisk.zip` — модуль раннего старта для Magisk / KernelSU / APatch
-            - `android-pkill-debug.apk` — отладочная сборка
-          files: dist/*
+            - `android-pkill.apk` — the app / приложение (Android 6+). Install it over the previous version / ставится поверх прошлой версии.
+            - `android-pkill-magisk.zip` — early-start module for Magisk / KernelSU / APatch (root only) / модуль раннего старта (только root)
+
+            Every release is signed with the same key. If Android says "conflicts with another package", an old build (signed differently) is installed: save a backup in the app, uninstall it once, install this one.
+            Все версии подписаны одним ключом. Если Android пишет «конфликтует с другим пакетом», стоит старая сборка с другой подписью: сохрани копию в программе, один раз удали её и поставь эту.
+          files: |
+            dist/android-pkill.apk
+            dist/android-pkill-magisk.zip
