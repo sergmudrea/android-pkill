@@ -2,6 +2,8 @@
 
 package io.github.sergmudrea.pkill.ui
 
+import kotlinx.coroutines.launch
+
 import io.github.sergmudrea.pkill.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -190,6 +193,40 @@ fun SettingsScreen(vm: MainViewModel, actions: UiActions) {
                 OutlinedButton(onClick = { vm.connectAdb() }) { Text(tr("settings.014")) }
             }
             if (vm.adbPaired()) TextButton(onClick = { confirmForgetAdb = true }) { Text(tr("settings.015")) }
+
+            // ---- keep adb working without Wi-Fi (until reboot)
+            if (vm.adbPaired()) {
+                val local by vm.adbLocal.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { vm.refreshAdbLocal() }
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                SwitchRow(tr("adb.tcp_title"), tr("adb.tcp_hint"), local) { vm.setAdbLocal(it) }
+                if (local) Text(tr("adb.tcp_warn"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // ---- auto-tap: no adb, no Wi-Fi
+            HorizontalDivider(Modifier.padding(vertical = 10.dp))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var autoOn by remember { mutableStateOf(io.github.sergmudrea.pkill.auto.AutoTap.active) }
+            LaunchedEffect(Unit) { autoOn = io.github.sergmudrea.pkill.auto.AutoTap.active }
+            Text(tr("auto.title"), style = MaterialTheme.typography.titleSmall)
+            Text(tr("auto.text"), style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (autoOn) tr("auto.on") else tr("auto.off"),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (autoOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!autoOn) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (io.github.sergmudrea.pkill.auto.AutoTap.canSelfEnable(ctx)) {
+                        Button(onClick = { scope.launch { autoOn = io.github.sergmudrea.pkill.auto.AutoTap.ensure(ctx) } }) { Text(tr("auto.enable")) }
+                    } else {
+                        Button(onClick = { actions.openIntent(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text(tr("auto.open")) }
+                        OutlinedButton(onClick = { actions.openAppSettings(ctx.packageName) }) { Text(tr("auto.restricted_btn")) }
+                    }
+                }
+                if (!io.github.sergmudrea.pkill.auto.AutoTap.canSelfEnable(ctx)) Text(tr("auto.restricted"), style = MaterialTheme.typography.labelSmall)
+            }
 
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
             Text(tr("settings.016"), style = MaterialTheme.typography.titleSmall)

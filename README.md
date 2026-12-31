@@ -197,6 +197,25 @@ Each reason has a **Change** button that opens the right system settings screen.
 
 Described in their own sections below.
 
+### Phone memory: RAM and storage (like SD Maid / WinDirStat)
+
+Home → **RAM: who uses it** or **Storage: folders and files**.
+
+- **RAM** — how much is used of the total, and every app with a bar: the biggest one fills the whole bar, the others in proportion (256 MB = full bar, 130 MB ≈ half). Tiles above show the same at a glance. Tap an app to close it.
+- **Folders** — the whole shared storage weighed, WinDirStat style: tiles whose area is the folder's or file's size, and a list with size bars and percentages. Tap a folder to open it, Back to go up, hold to delete. Colours show the type: photos, video, audio, documents, archives, APK.
+- **Big** — files over 50 MB, biggest first, tick and delete.
+- **Copies** — files with exactly the same content (same size → same start and end → same SHA-256). One copy of each group always stays (DCIM/Camera first, else the oldest).
+- **Clean** — app caches (with adb: Android clears all at once; without: auto-tap presses "Clear cache"), leftovers of removed apps in Android/data, media, obb (data/obb need adb), and apps by size (app / data / cache).
+
+Needs "All files access" (granted by itself when adb is connected). Nothing leaves the phone. Deleting asks first; files do not go to a recycle bin. Moving apps to an SD card is not offered: Android no longer supports it on most phones.
+
+### Without adb and without Wi-Fi
+
+- **Auto-tap** (Settings → Access): an accessibility service that opens App info and presses "Force stop" → "OK" (or "Storage" → "Clear cache") for the apps you picked — the trick SD Maid and Greenify use. It only presses buttons whose text exactly matches the system's own labels, only on the screen that shows that app's name, only during a job you started, with a "Stop" button on top. "Close", "Speed up" and batch "Close" use it when there is no adb. If adb was paired once, the app turns the service on by itself; otherwise enable it in Accessibility (Samsung: App info → ⋮ → Allow restricted settings first).
+- **Keep adb working without Wi-Fi** (Settings → Access, under Wireless debugging): while on Wi-Fi, one switch does what `adb tcpip 5555` does from a PC; the app then connects to itself on 127.0.0.1:5555 and adb keeps working with Wi-Fi off until the phone restarts. After a restart connect to Wi-Fi once and it is switched back on. While it is on, other devices in the network could ask to connect — Android asks you every time.
+
+Why ordinary "boosters" do nothing on Android 14+: the system call they use can only close the caller's own processes now.
+
 ### Monitor: passive and active mode
 
 Turn it on with the switch at the top. It runs as a small foreground service, starts by itself at boot (even before the first unlock) and uses almost no battery: one long-running `logcat` reader on the events buffer, no polling.
@@ -619,6 +638,25 @@ android-pkill — ещё и модуль LSPosed (Xposed). Внутри сист
 #### Сеть, Журнал, Правила, Настройки
 
 Описаны в отдельных разделах ниже.
+
+### Память телефона: ОЗУ и хранилище (как SD Maid / WinDirStat)
+
+Главная → **ОЗУ: кто ест** или **Память: папки и файлы**.
+
+- **ОЗУ** — сколько занято из всего, и каждое приложение с полосой: самое тяжёлое заполняет полосу целиком, остальные пропорционально (256 МБ — вся полоса, 130 МБ — примерно половина). Сверху то же плитками. Нажмите на приложение, чтобы закрыть.
+- **Папки** — всё общее хранилище взвешено, как в WinDirStat: плитки, площадь которых — размер папки или файла, и список с полосками и процентами. Нажмите на папку — откроется, «Назад» — вверх, удерживайте — удалить. Цвет — тип: фото, видео, аудио, документы, архивы, APK.
+- **Большие** — файлы больше 50 МБ, от самых больших, отметить и удалить.
+- **Копии** — файлы с полностью одинаковым содержимым (размер → начало и конец → SHA-256). В каждой группе одна копия всегда остаётся (сначала из DCIM/Camera, иначе самая старая).
+- **Очистка** — кэш приложений (с adb Android чистит всё сразу; без — автонажатие жмёт «Очистить кэш»), остатки удалённых приложений в Android/data, media, obb (data/obb — с adb) и приложения по размеру (программа / данные / кэш).
+
+Нужен «Доступ ко всем файлам» (с adb выдаётся сам). Ничего не уходит с телефона. Перед удалением спрашивает; в корзину файлы не попадают. Переноса приложений на карту нет: на большинстве телефонов Android его больше не поддерживает.
+
+### Без adb и без Wi-Fi
+
+- **Автонажатие** (Настройки → Доступ): служба специальных возможностей открывает «Сведения о приложении» и нажимает «Остановить» → «ОК» (или «Хранилище» → «Очистить кэш») для выбранных приложений — тот же приём, что в SD Maid и Greenify. Нажимает только кнопки с точно такими же надписями, как у самой системы, только на экране с названием этого приложения, только во время задачи, которую вы запустили, и сверху есть кнопка «Стоп». «Закрыть», «Ускорить» и групповое «Закрыть» используют его, когда adb нет. Если adb хоть раз был подключён, приложение включает службу само; иначе включите её в «Спецвозможностях» (Samsung: сначала «Сведения о приложении» → ⋮ → «Разрешить ограниченные настройки»).
+- **Работать без Wi-Fi до перезагрузки** (Настройки → Доступ, под отладкой по Wi-Fi): пока есть Wi-Fi, один переключатель делает то же, что `adb tcpip 5555` с компьютера; дальше приложение подключается само к себе на 127.0.0.1:5555, и adb работает без Wi-Fi до перезагрузки. После перезагрузки один раз подключитесь к Wi-Fi — режим включится снова. Пока он включён, другие устройства в сети могут попросить подключиться — Android каждый раз спрашивает вас.
+
+Почему обычные «ускорители» на Android 14+ ничего не делают: системный вызов, которым они пользуются, теперь закрывает только процессы самого вызвавшего приложения.
 
 ### Монитор: пассивный и активный режим
 

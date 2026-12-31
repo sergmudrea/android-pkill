@@ -197,6 +197,11 @@ fun HomeScreen(
                 QuickButton(tr("home.q_internet"), Modifier.weight(1f)) { openApps(0) }
                 QuickButton(tr("home.q_journal"), Modifier.weight(1f)) { openJournal() }
             }
+            Spacer(Modifier.size(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickButton(tr("home.q_ram"), Modifier.weight(1f)) { vm.storageOpen.value = 0 }
+                QuickButton(tr("home.q_storage"), Modifier.weight(1f)) { vm.storageOpen.value = 1 }
+            }
         }
 
         // ---- 7. Latest events

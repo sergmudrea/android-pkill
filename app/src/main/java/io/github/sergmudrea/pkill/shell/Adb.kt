@@ -304,11 +304,14 @@ object AdbBackend : ShellBackend {
         watchNetwork()
         val now = System.currentTimeMillis()
         if (!force && now < nextTry) return false
-        enableWirelessDebugging()
         val m = PkillAdbManager.get(app)
         val lp = lastPort()
         var err: Throwable? = null
-        connected = (lp > 0 && tryPort(m, lp)) ||
+        // Local TCP mode first: it works without Wi-Fi (until reboot).
+        val viaTcp = localTcpWanted && tryPort(m, LOCAL_PORT)
+        connectedPort = if (viaTcp) LOCAL_PORT else -1
+        if (!viaTcp) enableWirelessDebugging()
+        connected = viaTcp || (lp > 0 && tryPort(m, lp)) ||
             runCatching { m.autoConnect(app, timeoutMs) }.onFailure { err = it }.getOrDefault(false)
         if (connected) {
             if (failures > 0) io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.031", failures))
@@ -316,6 +319,11 @@ object AdbBackend : ShellBackend {
             failures = 0
             nextTry = 0L
             afterConnect()
+            // Wanted local mode but came in over Wi-Fi (e.g. after a reboot): switch it back on.
+            if (localTcpWanted && connectedPort != LOCAL_PORT && !reapplying) {
+                reapplying = true
+                thread(isDaemon = true) { runCatching { enableLocalTcp() }; reapplying = false }
+            }
         } else {
             failures++
             nextTry = now + BACKOFF_S[(failures - 1).coerceAtMost(BACKOFF_S.size - 1)] * 1000
@@ -330,6 +338,54 @@ object AdbBackend : ShellBackend {
     }
 
     fun check(): Boolean = isPaired && connect()
+
+    // ---- adb without Wi-Fi: like "adb tcpip 5555" from a PC, then we connect to ourselves on 127.0.0.1
+    const val LOCAL_PORT = 5555
+    @Volatile var connectedPort = -1
+        private set
+    @Volatile private var reapplying = false
+    private fun tcpFile() = File(Graph.storeDir(app), "adb.tcp")
+    val localTcpWanted: Boolean get() = ::app.isInitialized && tcpFile().exists()
+    val localTcpActive: Boolean get() = connected && connectedPort == LOCAL_PORT
+
+    /**
+     * Restarts adbd listening on TCP port 5555 and reconnects over 127.0.0.1. Works until the phone
+     * restarts, also with Wi-Fi off. Needs a working adb connection (Wi-Fi) to switch on.
+     * USB debugging is switched on too, otherwise Android stops adbd as soon as Wi-Fi goes away.
+     * Blocking; call off the main thread.
+     */
+    fun enableLocalTcp(): Boolean {
+        if (!::app.isInitialized) return false
+        if (!connect(force = true)) return false
+        tcpFile().writeText(System.currentTimeMillis().toString())
+        runCatching { Settings.Global.putInt(app.contentResolver, Settings.Global.ADB_ENABLED, 1) }
+        if (connectedPort == LOCAL_PORT) return true
+        val m = PkillAdbManager.get(app)
+        runCatching { runToEnd("tcpip:$LOCAL_PORT", 5000) }
+        connected = false
+        runCatching { m.javaClass.getMethod("disconnect").invoke(m) }
+        repeat(12) {
+            Thread.sleep(1000)
+            if (tryPort(m, LOCAL_PORT)) {
+                synchronized(this) { connected = true; connectedPort = LOCAL_PORT }
+                io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.tcp_on"))
+                return true
+            }
+        }
+        io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.tcp_fail"))
+        return false
+    }
+
+    /** Back to normal Wireless debugging (adbd stops listening on 5555). */
+    fun disableLocalTcp() {
+        if (!::app.isInitialized) return
+        runCatching { tcpFile().delete() }
+        if (connected) runCatching { runToEnd("usb:", 5000) }
+        connected = false
+        connectedPort = -1
+        runCatching { PkillAdbManager.get(app).let { it.javaClass.getMethod("disconnect").invoke(it) } }
+        io.github.sergmudrea.pkill.ActionLog.add("ADB", tr("adb.tcp_off"))
+    }
 
     private fun enableWirelessDebugging() {
         runCatching {
@@ -351,6 +407,7 @@ object AdbBackend : ShellBackend {
                     "appops set $pkg GET_USAGE_STATS allow 2>/dev/null\n" +
                     "pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null\n" +
                     "pm grant $pkg android.permission.BLUETOOTH_CONNECT 2>/dev/null\n" +
+                    "appops set $pkg MANAGE_EXTERNAL_STORAGE allow 2>/dev/null\n" +
                     "echo PORT=$(getprop service.adb.tls.port)",
                 10_000,
             )

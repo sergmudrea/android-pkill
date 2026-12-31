@@ -37,4 +37,6 @@ class UiActions(
     val openSettings: (String) -> Unit,
     /** Asks Android to uninstall the app (the system shows its own confirmation). */
     val uninstall: (String) -> Unit,
+    /** Starts any system screen (all-files access, accessibility settings). */
+    val openIntent: (android.content.Intent) -> Unit,
 )

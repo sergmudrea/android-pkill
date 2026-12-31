@@ -107,6 +107,7 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
     var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, 4)) }
     // The journal opens over any tab (bell icon, Home cards); Back closes it.
     var journal by rememberSaveable { mutableStateOf(false) }
+    val storage by vm.storageOpen.collectAsStateWithLifecycle()
     androidx.activity.compose.BackHandler(enabled = journal) { journal = false }
     androidx.activity.compose.BackHandler(enabled = !journal && tab != 0) { tab = 0 }
     val backend by vm.backend.collectAsStateWithLifecycle()
@@ -149,8 +150,8 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
             NavigationBar {
                 TABS.forEachIndexed { i, t ->
                     NavigationBarItem(
-                        selected = tab == i && !journal,
-                        onClick = { tab = i; journal = false },
+                        selected = tab == i && !journal && storage == null,
+                        onClick = { tab = i; journal = false; vm.storageOpen.value = null },
                         icon = { Icon(t.icon, null) },
                         label = {
                             Text(
@@ -185,7 +186,8 @@ fun AppRoot(vm: MainViewModel, actions: UiActions) {
             )
         }
         Box(Modifier.padding(pad)) {
-            if (journal) Column {
+            if (storage != null) StorageScreen(vm, actions, storage ?: 0) { vm.storageOpen.value = null }
+            else if (journal) Column {
                 TabHint(vm, "log", tr("app.016"))
                 EventsScreen(vm)
             } else when (tab) {

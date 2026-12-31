@@ -165,6 +165,14 @@ class MainActivity : ComponentActivity() {
                 runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
             },
+            openIntent = { i ->
+                runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
+                    // Some ROMs lack the per-app screen: open the general list instead.
+                    val alt = if (Build.VERSION.SDK_INT >= 30 && i.action == android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                        Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION) else Intent(android.provider.Settings.ACTION_SETTINGS)
+                    runCatching { startActivity(alt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            },
             uninstall = { pkg ->
                 runCatching {
                     startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

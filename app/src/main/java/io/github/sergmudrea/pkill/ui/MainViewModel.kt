@@ -324,7 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeApp(pkg: String) = viewModelScope.launch {
         if (ShellManager.backend.value == null) {
-            toast(tr("vm.039"))
+            autoStop(listOf(pkg))
             return@launch
         }
         report(tr("vm.040", pkg), Enforcer.forceStop(pkg))
@@ -433,7 +433,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun batch(pkgs: Collection<String>, action: String, apply: () -> Unit = {}) = viewModelScope.launch {
         if (pkgs.isEmpty()) return@launch
         when (action) {
-            "close" -> { for (p in pkgs) Enforcer.forceStop(p); toast(tr("batch.closed", pkgs.size)) }
+            "close" -> if (ShellManager.backend.value == null) autoStop(pkgs.toList()) else {
+                for (p in pkgs) Enforcer.forceStop(p); toast(tr("batch.closed", pkgs.size))
+            }
             "freeze", "unfreeze" -> {
                 var ok = 0
                 for (p in pkgs) if (Enforcer.freeze(getApplication(), p, action == "freeze").ok) ok++
@@ -557,6 +559,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Graph.settings.update { it.copy(respawners = it.respawners + back) }
                 explainRespawn(pkgs.size - back.size, freed, back)
             }
+        } else if (io.github.sergmudrea.pkill.auto.AutoTap.active || io.github.sergmudrea.pkill.auto.AutoTap.canSelfEnable(app)) {
+            autoStop(pkgs)
         } else {
             val am = app.getSystemService(android.app.ActivityManager::class.java)
             pkgs.forEach { p -> runCatching { am.killBackgroundProcesses(p) } }
@@ -567,6 +571,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _ui.update { it.copy(cleaning = false) }
     }
+
+    /**
+     * No adb (no Wi-Fi): the auto-tap service presses "Force stop" in each app's App info, as a person would.
+     * Suspends until done.
+     */
+    suspend fun autoStop(pkgs: List<String>) {
+        val app = getApplication<Application>()
+        val r = io.github.sergmudrea.pkill.auto.AutoTap.run(app, io.github.sergmudrea.pkill.auto.AutoTap.Job.STOP, pkgs)
+        if (r == null) {
+            toast(tr("auto.need"))
+            return
+        }
+        toast(tr("auto.result", r.done, r.skipped, r.failed) + if (r.cancelled) tr("auto.cancelled") else "")
+        kotlinx.coroutines.delay(1500)
+        rescan()
+    }
+
+    // ---- adb without Wi-Fi
+    private val _adbLocal = MutableStateFlow(false)
+    val adbLocal: StateFlow<Boolean> = _adbLocal.asStateFlow()
+    fun refreshAdbLocal() { _adbLocal.value = io.github.sergmudrea.pkill.shell.AdbBackend.localTcpWanted }
+
+    fun setAdbLocal(on: Boolean) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val b = io.github.sergmudrea.pkill.shell.AdbBackend
+        if (on) {
+            toast(tr("adb.tcp_wait"))
+            val ok = b.enableLocalTcp()
+            if (ok) ShellManager.adopt(b)
+            toast(if (ok) tr("adb.tcp_on") else tr("adb.tcp_fail"))
+        } else {
+            b.disableLocalTcp()
+            b.resetBackoff()
+            b.connect(force = true)
+        }
+        refreshAdbLocal()
+    }
+
+    /** Storage / RAM screen over the tabs (null = closed; otherwise the sub-tab to open). */
+    val storageOpen = MutableStateFlow<Int?>(null)
 
     fun dismissHint(id: String) = Graph.settings.update { it.copy(dismissedHints = it.dismissedHints + id) }
 
